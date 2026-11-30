@@ -5,7 +5,7 @@ namespace NovadisApi.Models.DTOs
         public string SiteName { get; set; } = string.Empty;
         
         // A. Flash Info
-        public string LastVisitStatus { get; set; } = "Inconnu"; // Résolu, Partiel, Non Résolu
+        public string LastVisitStatus { get; set; } = "Inconnu"; // CriStatuses.Label : Terminée, À suivre (motif), En cours, Terminé
         public int RecurrenceLast6Months { get; set; }
 
         // B. Timeline Critique (Last 3 events)

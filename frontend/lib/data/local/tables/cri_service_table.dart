@@ -137,21 +137,95 @@ enum ServiceSystemType {
   }
 }
 
-/// Statuts de résolution
+/// État de l'intervention, comme sur le CRI papier : « Terminée » ou
+/// « À suivre ». Un « À suivre » peut préciser son motif ; le motif est stocké
+/// à la place de `aSuivre` (même colonne, aucune migration).
+///
+/// La case « À suivre » (`additionalInterventionRequired`) fait foi :
+/// [reconcile] aligne le statut sur elle. Valeurs historiques relues par
+/// [tryParse] : `nonResolu`, `partiellementResolu` → À suivre ;
+/// `enAttentePieces` → Pièce à remplacer ; `escaladeNiveau2` → Escalade
+/// constructeur / éditeur.
 enum ResolutionStatus {
-  resolu('Résolu'),
-  partiellementResolu('Partiellement résolu'),
-  nonResolu('Non résolu'),
-  enAttentePieces('En attente pièces'),
-  escaladeNiveau2('Escaladé niveau 2');
+  /// Nom `resolu` conservé : valeur stockée, lue par l'API et l'historique.
+  resolu('Terminée'),
+  aSuivre('À suivre'),
+  pieceARemplacer('Pièce à remplacer'),
+  escaladeConstructeur('Escalade constructeur / éditeur'),
+  interventionAPlanifier('Intervention à planifier'),
+  attenteClient('Attente client');
 
   final String label;
   const ResolutionStatus(this.label);
 
-  static ResolutionStatus fromString(String value) {
-    return ResolutionStatus.values.firstWhere(
-      (e) => e.name == value || e.label == value,
-      orElse: () => ResolutionStatus.nonResolu,
-    );
+  bool get isTerminee => this == resolu;
+
+  /// Motifs proposés pour un « À suivre ».
+  static const motifs = [
+    pieceARemplacer,
+    escaladeConstructeur,
+    interventionAPlanifier,
+    attenteClient,
+  ];
+
+  /// Motif d'un « À suivre », null si aucun (ou si Terminée).
+  ResolutionStatus? get motif => motifs.contains(this) ? this : null;
+
+  /// Statut lu (nom, libellé ou valeur historique), null si inconnu.
+  static ResolutionStatus? tryParse(String? value) {
+    switch (value) {
+      case 'Résolu':
+        return resolu;
+      case 'nonResolu':
+      case 'Non résolu':
+      case 'partiellementResolu':
+      case 'Partiellement résolu':
+        return aSuivre;
+      case 'enAttentePieces':
+      case 'En attente pièces':
+        return pieceARemplacer;
+      case 'escaladeNiveau2':
+      case 'Escaladé niveau 2':
+        return escaladeConstructeur;
+    }
+    for (final s in ResolutionStatus.values) {
+      if (s.name == value || s.label == value) return s;
+    }
+    return null;
+  }
+
+  /// Une valeur inconnue est lue « À suivre » : jamais Terminée par erreur.
+  static ResolutionStatus fromString(String? value) =>
+      tryParse(value) ?? aSuivre;
+
+  /// Statut cohérent avec la case « À suivre » : sans elle, Terminée ; avec
+  /// elle, jamais Terminée (motif conservé).
+  static ResolutionStatus reconcile(
+    ResolutionStatus status, {
+    required bool aSuivre,
+  }) {
+    if (!aSuivre) return resolu;
+    return status.isTerminee ? ResolutionStatus.aSuivre : status;
+  }
+
+  /// À partir de cette date le formulaire ne proposait plus le résultat :
+  /// `nonResolu` n'y est qu'une valeur par défaut. Même date que l'API
+  /// (`CriStatuses.ResultatNonSaisissableDepuis`).
+  static final resultatNonSaisissableDepuis = DateTime.utc(2026, 4, 27);
+
+  /// Valeur stockée « pas terminé » que seul un choix du technicien peut avoir
+  /// posé : le CRI reste à suivre même sans la case, pour ne pas changer de sens
+  /// quand il est rouvert puis réenregistré.
+  static bool isAncienChoix(String? value, DateTime createdAt) {
+    switch (value) {
+      case 'partiellementResolu':
+      case 'enAttentePieces':
+      case 'escaladeNiveau2':
+        return true;
+      case 'nonResolu':
+        return createdAt.isBefore(resultatNonSaisissableDepuis);
+      default:
+        return false;
+    }
   }
 }

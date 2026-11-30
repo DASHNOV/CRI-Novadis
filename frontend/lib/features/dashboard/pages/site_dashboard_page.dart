@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import 'package:novadis_cri/core/theme/app_theme.dart';
 import 'package:novadis_cri/core/theme/theme_provider.dart';
 import 'package:novadis_cri/core/widgets/content_container.dart';
+import 'package:novadis_cri/data/local/tables/cri_projet_table.dart';
+import 'package:novadis_cri/data/local/tables/cri_service_table.dart';
 import 'package:novadis_cri/features/dashboard/models/stats_query.dart';
 import 'package:novadis_cri/features/dashboard/providers/dashboard_providers.dart';
 import 'package:novadis_cri/features/dashboard/widgets/dashboard_cards.dart';
@@ -464,15 +466,14 @@ class _TimelineItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('dd MMM yyyy', 'fr_FR');
+    // Terminé(e) en vert, projet en cours en bleu, service à suivre en ambre
+    // (mêmes teintes que les pastilles de statut).
     final realized = intervention.isProject
-        ? intervention.projectStatus == 'termine'
-        : intervention.resolutionStatus == 'resolu';
-    final inProgress = intervention.isProject
-        ? intervention.projectStatus == 'enCours'
-        : intervention.resolutionStatus == 'partiellementResolu';
+        ? intervention.projectStatus == ProjectStatus.termine.name
+        : intervention.resolutionStatus == ResolutionStatus.resolu.name;
     final statusColor = realized
         ? AppTheme.success
-        : (inProgress ? AppTheme.primaryLight : AppTheme.error);
+        : (intervention.isProject ? AppTheme.primaryLight : AppTheme.warning);
 
     return IntrinsicHeight(
       child: Row(
@@ -529,21 +530,25 @@ class _TimelineItem extends StatelessWidget {
                               fontWeight: FontWeight.w500,
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(AppTheme.radiusFull),
-                            ),
-                            child: Text(
-                              intervention.statusLabel,
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: statusColor,
-                                fontWeight: FontWeight.w700,
+                          const SizedBox(width: 8),
+                          // Motif long : à la ligne plutôt qu'un débordement.
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+                              ),
+                              child: Text(
+                                intervention.statusLabel,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),

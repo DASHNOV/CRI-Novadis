@@ -22,6 +22,9 @@ public sealed class GlobalStatsService : IGlobalStatsService
     {
         var baseQuery = filter.Apply(_context.CRIForms);
 
+        // Résultat : services seulement (Terminée / À suivre), projets exclus.
+        var services = baseQuery.Where(c => c.InterventionType == "Service");
+
         var total = await baseQuery.CountAsync(ct);
         var stats = new GlobalStatsDto
         {
@@ -34,10 +37,10 @@ public sealed class GlobalStatsService : IGlobalStatsService
                 .Where(c => c.DureeMinutes != null && c.DureeMinutes > 0)
                 .AverageAsync(c => (double?)c.DureeMinutes, ct),
             TotalProjets = await baseQuery.CountAsync(c => c.InterventionType == "Project", ct),
-            TotalServices = await baseQuery.CountAsync(c => c.InterventionType == "Service", ct),
-            TotalResolu = await baseQuery.CountAsync(c => c.ResolutionStatus == "resolu", ct),
-            TotalNonResolu = await baseQuery.CountAsync(
-                c => c.ResolutionStatus == "nonResolu" || c.ResolutionStatus == "partiellementResolu", ct),
+            TotalServices = await services.CountAsync(ct),
+            TotalResolu = await services.CountAsync(c => c.ResolutionStatus == CriStatuses.Terminee, ct),
+            TotalNonResolu = await services.CountAsync(
+                c => c.ResolutionStatus != null && c.ResolutionStatus != CriStatuses.Terminee, ct),
             TotalRecurrenceRequise = await baseQuery.CountAsync(c => c.AdditionalInterventionRequired == true, ct)
         };
 
@@ -57,7 +60,8 @@ public sealed class GlobalStatsService : IGlobalStatsService
             stats.PeriodePrecedente = new PeriodComparisonDto
             {
                 TotalInterventions = await previousQuery.CountAsync(ct),
-                TotalResolu = await previousQuery.CountAsync(c => c.ResolutionStatus == "resolu", ct),
+                TotalResolu = await previousQuery.CountAsync(
+                    c => c.InterventionType == "Service" && c.ResolutionStatus == CriStatuses.Terminee, ct),
                 DureeMoyenneMinutes = await previousQuery
                     .Where(c => c.DureeMinutes != null && c.DureeMinutes > 0)
                     .AverageAsync(c => (double?)c.DureeMinutes, ct),
@@ -240,8 +244,9 @@ public sealed class GlobalStatsService : IGlobalStatsService
             .Select(g =>
             {
                 var total = g.Count();
-                var resolu = g.Count(c => c.ResolutionStatus == "resolu");
-                var nonResolu = g.Count(c => c.ResolutionStatus == "nonResolu" || c.ResolutionStatus == "partiellementResolu");
+                var resolu = g.Count(c => c.InterventionType == "Service" && c.ResolutionStatus == CriStatuses.Terminee);
+                var nonResolu = g.Count(c => c.InterventionType == "Service"
+                    && c.ResolutionStatus != null && c.ResolutionStatus != CriStatuses.Terminee);
                 var recurrence = g.Count(c => c.AdditionalInterventionRequired == true);
 
                 var topCategorie = g
@@ -321,8 +326,9 @@ public sealed class GlobalStatsService : IGlobalStatsService
             .Select(g =>
             {
                 var total = g.Count();
-                var resolu = g.Count(c => c.ResolutionStatus == "resolu");
-                var nonResolu = g.Count(c => c.ResolutionStatus == "nonResolu" || c.ResolutionStatus == "partiellementResolu");
+                var resolu = g.Count(c => c.InterventionType == "Service" && c.ResolutionStatus == CriStatuses.Terminee);
+                var nonResolu = g.Count(c => c.InterventionType == "Service"
+                    && c.ResolutionStatus != null && c.ResolutionStatus != CriStatuses.Terminee);
                 var recurrence = g.Count(c => c.AdditionalInterventionRequired == true);
 
                 var durees = g.Where(c => c.DureeMinutes > 0).Select(c => c.DureeMinutes ?? 0).ToList();
@@ -440,7 +446,7 @@ public sealed class GlobalStatsService : IGlobalStatsService
                     TotalInterventions = g.Count(),
                     Services = g.Count(c => c.InterventionType == "Service"),
                     Projets = g.Count(c => c.InterventionType == "Project"),
-                    Resolu = g.Count(c => c.ResolutionStatus == "resolu"),
+                    Resolu = g.Count(c => c.InterventionType == "Service" && c.ResolutionStatus == CriStatuses.Terminee),
                     DureeMoyenneMinutes = g.Where(c => c.DureeMinutes > 0)
                         .Select(c => (double?)c.DureeMinutes).DefaultIfEmpty().Average()
                 })
@@ -502,7 +508,7 @@ public sealed class GlobalStatsService : IGlobalStatsService
                 Total = inBucket.Count,
                 Services = inBucket.Count(r => r.InterventionType == "Service"),
                 Projets = inBucket.Count(r => r.InterventionType == "Project"),
-                Resolu = inBucket.Count(r => r.ResolutionStatus == "resolu"),
+                Resolu = inBucket.Count(r => r.InterventionType == "Service" && r.ResolutionStatus == CriStatuses.Terminee),
             });
         }
 
@@ -541,10 +547,6 @@ public sealed class GlobalStatsService : IGlobalStatsService
             .ToListAsync(ct);
     }
 
-    /// <summary>Statuts de service « pas terminé ».</summary>
-    private static readonly string[] UnresolvedStatuses =
-        { "nonResolu", "partiellementResolu", "enAttentePieces", "escaladeNiveau2" };
-
     public const double RecurrenceAlertThreshold = 20;
     public const int RecurrenceAlertMinInterventions = 3;
 
@@ -557,10 +559,10 @@ public sealed class GlobalStatsService : IGlobalStatsService
         var sites = await GetStatsBySiteAsync(filter, ct);
         var unresolved = filter.Apply(_context.CRIForms.AsNoTracking())
             .Where(c => c.InterventionType == "Service"
-                && c.ResolutionStatus != null && UnresolvedStatuses.Contains(c.ResolutionStatus)
+                && c.ResolutionStatus != null && c.ResolutionStatus != CriStatuses.Terminee
                 && c.InterventionDate < staleBefore);
         var escalated = filter.Apply(_context.CRIForms.AsNoTracking())
-            .Where(c => c.ResolutionStatus == "escaladeNiveau2");
+            .Where(c => c.InterventionType == "Service" && CriStatuses.Escalades.Contains(c.ResolutionStatus!));
 
         return new DashboardAlertsDto
         {

@@ -67,7 +67,7 @@ void main() {
 
     test('service : libellé du statut de résolution, route « service »', () {
       final item = RecentIntervention.fromJson(json('Service', resolution: 'resolu'));
-      expect(item.statusLabel, 'Résolu');
+      expect(item.statusLabel, 'Terminée');
       expect(item.source, 'service');
       expect(item.typeLabel, 'Service');
     });
@@ -81,6 +81,17 @@ void main() {
     test('statut inconnu : valeur brute plutôt qu\'un faux libellé', () {
       final item = RecentIntervention.fromJson(json('Service', resolution: 'enAttente'));
       expect(item.statusLabel, 'enAttente');
+    });
+
+    test('anciennes valeurs (API pas encore à jour) : vocabulaire du CRI papier', () {
+      String service(String v) => RecentIntervention.fromJson(json('Service', resolution: v)).statusLabel;
+      expect(service('nonResolu'), 'À suivre');
+      expect(service('partiellementResolu'), 'À suivre');
+      expect(service('enAttentePieces'), 'Pièce à remplacer');
+      expect(service('escaladeNiveau2'), 'Escalade constructeur / éditeur');
+      expect(service('attenteClient'), 'Attente client');
+      expect(RecentIntervention.fromJson(json('Project', project: 'suspendu')).statusLabel, 'En cours');
+      expect(RecentIntervention.fromJson(json('Service')).statusLabel, '—');
     });
   });
 

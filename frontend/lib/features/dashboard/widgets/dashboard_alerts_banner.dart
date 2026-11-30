@@ -10,7 +10,7 @@ import 'package:novadis_cri/models/dashboard_alerts.dart';
 import 'package:novadis_cri/models/recent_intervention.dart';
 
 /// Bandeau « À traiter » en tête de la vue Général : sites à forte récurrence,
-/// services non résolus depuis longtemps, escalades. Chaque ligne se déplie et
+/// services à suivre depuis longtemps, escalades. Chaque ligne se déplie et
 /// chaque élément ouvre le site ou le CRI.
 class DashboardAlertsBanner extends ConsumerWidget {
   final StatsQuery query;
@@ -56,7 +56,7 @@ class _NoAlert extends StatelessWidget {
           Expanded(
             child: Text(
               'Rien à signaler : pas de site à forte récurrence, pas de service '
-              'non résolu depuis plus de $staleDays jours, pas d\'escalade.',
+              'à suivre depuis plus de $staleDays jours, pas d\'escalade.',
               style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
             ),
           ),
@@ -109,7 +109,7 @@ class _AlertsCard extends ConsumerWidget {
                 ),
                 // Menu plutôt qu'un DropdownButton dense : celui-ci tronquait « 14 j ».
                 PopupMenuButton<int>(
-                  tooltip: 'Ancienneté des services non résolus',
+                  tooltip: 'Ancienneté des services à suivre',
                   initialValue: alerts.joursSansResolution,
                   onSelected: (days) =>
                       ref.read(alertStaleDaysProvider.notifier).state = days,
@@ -128,7 +128,7 @@ class _AlertsCard extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'Non résolus depuis ${alerts.joursSansResolution} j',
+                          'À suivre depuis ${alerts.joursSansResolution} j',
                           style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                         ),
                         Icon(Icons.arrow_drop_down, size: 18, color: AppTheme.textSecondary),
@@ -173,7 +173,7 @@ class _AlertsCard extends ConsumerWidget {
               icon: Icons.pending_actions_rounded,
               color: AppTheme.warning,
               title: '${alerts.criNonResolusTotal} service${_s(alerts.criNonResolusTotal)} '
-                  'non résolu${_s(alerts.criNonResolusTotal)} depuis plus de '
+                  'à suivre depuis plus de '
                   '${alerts.joursSansResolution} jours',
               children: _interventions(context, alerts.criNonResolus, alerts.criNonResolusTotal),
             ),
@@ -181,7 +181,7 @@ class _AlertsCard extends ConsumerWidget {
             _AlertSection(
               icon: Icons.trending_up_rounded,
               color: AppTheme.error,
-              title: '${alerts.escaladesTotal} escalade${_s(alerts.escaladesTotal)} niveau 2 '
+              title: '${alerts.escaladesTotal} escalade${_s(alerts.escaladesTotal)} constructeur / éditeur '
                   'sur la période',
               children: _interventions(context, alerts.escalades, alerts.escaladesTotal),
             ),

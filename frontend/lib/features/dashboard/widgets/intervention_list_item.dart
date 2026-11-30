@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:novadis_cri/core/theme/app_theme.dart';
+import 'package:novadis_cri/data/local/tables/cri_service_table.dart';
 
 class MobileInterventionListItem extends StatefulWidget {
   final String type;
@@ -139,19 +140,30 @@ class _MobileInterventionListItemState
         color = AppTheme.warning;
         label = 'En cours';
         break;
+      case 'terminée':
+        color = AppTheme.success;
+        label = status;
+        break;
       default:
-        color = AppTheme.textTertiary;
+        // « À suivre » ou son motif, sinon statut inconnu.
+        color = ResolutionStatus.values.any((s) => s.label == status)
+            ? AppTheme.warning
+            : AppTheme.textTertiary;
         label = status;
     }
 
     return Container(
+      // « Escalade constructeur / éditeur » ne doit pas écraser le texte de la
+      // ligne sur téléphone : la pastille passe à la ligne.
+      constraints: const BoxConstraints(maxWidth: 120),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(AppTheme.radiusFull),
+        borderRadius: BorderRadius.circular(AppTheme.radiusLg),
       ),
       child: Text(
         label,
+        textAlign: TextAlign.center,
         style: TextStyle(
           color: color,
           fontSize: 12,

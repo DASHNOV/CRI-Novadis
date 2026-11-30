@@ -54,19 +54,16 @@ class RecentIntervention {
 
   String get typeLabel => isProject ? 'Projet' : 'Service';
 
-  /// Libellé du statut (valeurs stockées = noms des enums du formulaire).
+  /// Libellé du statut, comme sur le CRI papier : Terminée / À suivre (ou son
+  /// motif) pour un service, En cours / Terminé pour un projet. Les valeurs
+  /// historiques sont relues par les `tryParse` des enums ; une valeur inconnue
+  /// est montrée telle quelle.
   String get statusLabel {
     if (isProject) {
-      return ProjectStatus.values
-              .where((s) => s.name == projectStatus)
-              .firstOrNull
-              ?.label ??
+      return ProjectStatus.tryParse(projectStatus)?.label ??
           (projectStatus ?? '—');
     }
-    return ResolutionStatus.values
-            .where((s) => s.name == resolutionStatus)
-            .firstOrNull
-            ?.label ??
+    return ResolutionStatus.tryParse(resolutionStatus)?.label ??
         (resolutionStatus ?? '—');
   }
 }

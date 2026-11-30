@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using NovadisApi.Data;
+using NovadisApi.Models;
 using NovadisApi.Models.DTOs;
 using System.Text.Json.Nodes;
 
@@ -35,13 +36,16 @@ namespace NovadisApi.Services
             var summary = new SiteSummaryDto { SiteName = siteName };
             var sixMonthsAgo = DateTime.Now.AddMonths(-6);
 
+            // Un brouillon n'est pas une visite rendue (et porte « Terminée » par défaut).
+            var rendus = _context.CRIForms
+                .Where(c => c.ClientSite == siteName && c.Status != CriInputDto.DraftStatus);
+
             // Requête 1 : compte exact sur 6 mois sans limite Take
-            summary.RecurrenceLast6Months = await _context.CRIForms
-                .CountAsync(c => c.ClientSite == siteName && c.InterventionDate >= sixMonthsAgo);
+            summary.RecurrenceLast6Months = await rendus
+                .CountAsync(c => c.InterventionDate >= sixMonthsAgo);
 
             // Requête 2 : 50 derniers CRI pour les calculs qualitatifs
-            var cris = await _context.CRIForms
-                .Where(c => c.ClientSite == siteName)
+            var cris = await rendus
                 .OrderByDescending(c => c.InterventionDate)
                 .Take(50)
                 .ToListAsync();
@@ -71,7 +75,12 @@ namespace NovadisApi.Services
                         ReplacedParts = GetJsonString(json, "replacedParts"),
                         Recommendations = GetJsonString(json, "recommendations"),
                         CybersecurityRecommendations = GetJsonString(json, "cybersecurityRecommendations"),
-                        ResolutionStatus = GetJsonString(json, "resolutionStatus") ?? "nonResolu"
+                        // Colonnes normalisées, pas le JSON (anciennes versions de l'app).
+                        IsService = cri.InterventionType == "Service",
+                        IsTerminee = cri.ResolutionStatus == CriStatuses.Terminee,
+                        StatusLabel = cri.InterventionType == "Service"
+                            ? CriStatuses.Label(cri.ResolutionStatus ?? CriStatuses.ASuivre)
+                            : CriStatuses.Label(null, cri.ProjectStatus ?? CriStatuses.ProjetEnCours)
                     });
                 }
                 catch
@@ -88,7 +97,7 @@ namespace NovadisApi.Services
 
             // A. Flash Info
             var lastCri = processedCris.First();
-            summary.LastVisitStatus = MapResolutionStatus(lastCri.ResolutionStatus);
+            summary.LastVisitStatus = lastCri.StatusLabel;
 
             // B. Timeline Critique (3 derniers événements)
             summary.Timeline = processedCris.Take(3).Select(c => new SiteTimelineEventDto
@@ -97,7 +106,7 @@ namespace NovadisApi.Services
                 IdentifiedCause = c.IdentifiedCause ?? "Non spécifié",
                 ReplacedParts = c.ReplacedParts ?? "-",
                 TechnicianName = c.TechnicianName,
-                Status = MapResolutionStatus(c.ResolutionStatus)
+                Status = c.StatusLabel
             }).ToList();
 
             // C. Héritage Technique (dédupliqué)
@@ -146,11 +155,11 @@ namespace NovadisApi.Services
                 .Select(g => g.Key)
                 .FirstOrDefault();
 
-            // F. Tendance de résolution (3 derniers mois vs 3 mois précédents)
+            // F. Tendance de résolution, services seulement (3 derniers mois vs 3 mois précédents)
             static double RatioResolu(IEnumerable<ProcessedCri> items)
             {
-                var list = items.ToList();
-                return list.Count == 0 ? -1 : (double)list.Count(c => c.ResolutionStatus == "resolu") / list.Count;
+                var list = items.Where(c => c.IsService).ToList();
+                return list.Count == 0 ? -1 : (double)list.Count(c => c.IsTerminee) / list.Count;
             }
 
             var ratioRecent = RatioResolu(processedCris.Where(c => c.Date >= threeMonthsAgo));
@@ -178,19 +187,6 @@ namespace NovadisApi.Services
             return json[propertyName]?.GetValue<string>();
         }
 
-        private string MapResolutionStatus(string status)
-        {
-            return status switch
-            {
-                "resolu" => "Résolu",
-                "partiellementResolu" => "Partiel",
-                "nonResolu" => "Non Résolu",
-                "enAttentePieces" => "Non Résolu (Pièces)",
-                "escaladeNiveau2" => "Non Résolu (Escalade)",
-                _ => "Inconnu"
-            };
-        }
-
         private string NormalizeCause(string cause) =>
             string.Join(" ", cause.ToLowerInvariant()
                 .Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -205,7 +201,9 @@ namespace NovadisApi.Services
             public string? ReplacedParts { get; set; }
             public string? Recommendations { get; set; }
             public string? CybersecurityRecommendations { get; set; }
-            public string ResolutionStatus { get; set; } = string.Empty;
+            public bool IsService { get; set; }
+            public bool IsTerminee { get; set; }
+            public string StatusLabel { get; set; } = string.Empty;
         }
     }
 }

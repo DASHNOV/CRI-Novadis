@@ -94,7 +94,7 @@ class CriServiceModel {
     required this.actionsPerformed,
     this.replacedParts,
     required this.interventionDurationMinutes,
-    required this.resolutionStatus,
+    required ResolutionStatus resolutionStatus,
     this.testsPerformed,
     this.recommendations,
     this.cybersecurityRecommendations,
@@ -111,7 +111,15 @@ class CriServiceModel {
     this.updatedAt,
     this.syncStatus = 'pending',
     this.isDraft = true,
-  });
+    // La case « À suivre » fait foi (CRI papier) : un CRI sans elle est Terminé,
+    // même s'il porte l'ancien « nonResolu » par défaut.
+  }) : resolutionStatus = ResolutionStatus.reconcile(
+         resolutionStatus,
+         aSuivre: additionalInterventionRequired,
+       );
+
+  /// Terminée (sinon À suivre), comme sur le CRI papier.
+  bool get isTerminee => resolutionStatus.isTerminee;
 
   /// Dérivé des 2 premiers chiffres du code postal
   String get departement {
@@ -122,9 +130,6 @@ class CriServiceModel {
 
   /// Champ obsolète - retourne une liste vide
   List<String> get fraisSupplementaires => [];
-
-  /// Champ utilisé dans le PDF - par défaut 'Terminée'
-  String get interventionStatus => 'Terminée';
 
   /// Champ utilisé dans le PDF - par défaut liste vide
   List<dynamic> get piecesDetachees => [];
@@ -276,8 +281,11 @@ class CriServiceModel {
       recommendations: recommendations ?? this.recommendations,
       cybersecurityRecommendations:
           cybersecurityRecommendations ?? this.cybersecurityRecommendations,
-      additionalInterventionRequired:
-          additionalInterventionRequired ?? this.additionalInterventionRequired,
+      // Un statut passé explicitement décide de la case « À suivre » ;
+      // sinon le statut suit la case (constructeur).
+      additionalInterventionRequired: resolutionStatus != null
+          ? !resolutionStatus.isTerminee
+          : (additionalInterventionRequired ?? this.additionalInterventionRequired),
       followUpDate: followUpDate ?? this.followUpDate,
       followUpComments: followUpComments ?? this.followUpComments,
       devisARealiser: devisARealiser ?? this.devisARealiser,
@@ -428,7 +436,9 @@ class CriServiceModel {
       testsPerformed: db.testsPerformed,
       recommendations: db.recommendations,
       cybersecurityRecommendations: db.cybersecurityRecommendations,
-      additionalInterventionRequired: db.additionalInterventionRequired,
+      additionalInterventionRequired:
+          db.additionalInterventionRequired ||
+          ResolutionStatus.isAncienChoix(db.resolutionStatus, db.createdAt),
       followUpDate: db.followUpDate,
       followUpComments: db.followUpComments,
       devisARealiser: db.devisARealiser,
@@ -448,6 +458,14 @@ class CriServiceModel {
 
   /// Crée depuis un Map
   factory CriServiceModel.fromJson(Map<String, dynamic> json) {
+    final createdAt = DateTime.parse(json['createdAt'] as String).toLocal();
+    final rawStatus = json['resolutionStatus'] as String?;
+    final rawASuivre = json['additionalInterventionRequired'];
+    final aSuivre = rawASuivre is int
+        ? rawASuivre == 1
+        : rawASuivre as bool? ??
+              // Case absente : le statut décide (même règle que l'API).
+              (rawStatus != null && !ResolutionStatus.fromString(rawStatus).isTerminee);
     return CriServiceModel(
       id: json['id'] as String,
       interventionDate: DateTime.parse(json['interventionDate'] as String),
@@ -482,17 +500,13 @@ class CriServiceModel {
       actionsPerformed: json['actionsPerformed'] as String,
       replacedParts: json['replacedParts'] as String?,
       interventionDurationMinutes: json['interventionDurationMinutes'] as int,
-      resolutionStatus: ResolutionStatus.fromString(
-        json['resolutionStatus'] as String,
-      ),
+      resolutionStatus: ResolutionStatus.fromString(rawStatus),
       testsPerformed: json['testsPerformed'] as String?,
       recommendations: json['recommendations'] as String?,
       cybersecurityRecommendations:
           json['cybersecurityRecommendations'] as String?,
       additionalInterventionRequired:
-          json['additionalInterventionRequired'] is int
-          ? (json['additionalInterventionRequired'] as int) == 1
-          : json['additionalInterventionRequired'] as bool? ?? false,
+          aSuivre || ResolutionStatus.isAncienChoix(rawStatus, createdAt),
       followUpDate: json['followUpDate'] != null
           ? DateTime.parse(json['followUpDate'] as String)
           : null,
@@ -509,7 +523,7 @@ class CriServiceModel {
       technicianNames: _parseNamesList(json['technicianName']),
       technicianSignatures: _parseSignaturesList(json['technicianSignature']),
       clientSignature: json['clientSignature'] as String?,
-      createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+      createdAt: createdAt,
       updatedAt: json['updatedAt'] != null
           ? DateTime.parse(json['updatedAt'] as String).toLocal()
           : null,
@@ -538,7 +552,9 @@ class CriServiceModel {
       requestDescription: '',
       actionsPerformed: '',
       interventionDurationMinutes: 60,
-      resolutionStatus: ResolutionStatus.nonResolu,
+      // Terminée par défaut, comme le CRI papier : le technicien choisit
+      // « À suivre » si l'intervention n'est pas finie.
+      resolutionStatus: ResolutionStatus.resolu,
       technicianNames: [technicianName],
       technicianSignatures: [null],
       createdAt: now,

@@ -1,4 +1,5 @@
 using NovadisApi.Models;
+using NovadisApi.Models.DTOs;
 
 namespace NovadisApi.Services.Stats;
 
@@ -52,6 +53,8 @@ public sealed record StatsFilter
 
     public IQueryable<CRIForm> Apply(IQueryable<CRIForm> query)
     {
+        // Un brouillon n'est pas une intervention rendue : hors statistiques.
+        query = query.Where(c => c.Status != CriInputDto.DraftStatus);
         if (From is { } from)
             query = query.Where(c => c.InterventionDate >= from);
         if (To is { } to)

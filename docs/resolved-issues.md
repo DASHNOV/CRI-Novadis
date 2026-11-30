@@ -18,6 +18,20 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-11-30] Résultat d'un CRI non saisissable depuis le 27/04 : tout service « Non résolu », statistiques fausses
+- **Symptôme** : Vue Globale à 0 résolue, « services non résolus depuis plus de 14 jours » presque tous ; case « Terminée » grisée, projet toujours « En cours ». PDF : « Terminée » déduite (ni À suivre, ni devis, ni facturable), donc fausse sur un CRI terminé avec devis ou facturable. Taux Excel divisé par projets et brouillons.
+- **Cause** : commit `78cf408` (27/04/2026) a retiré les onglets Résultat / Suivi sans reporter le champ ; `CriServiceModel.empty` posait `nonResolu`.
+- **Correctif** :
+  - Vocabulaire du CRI papier : service Terminée / À suivre + motif, projet En cours / Terminé, « Reste à faire ». La case « À suivre » fait foi : `ResolutionStatus.reconcile` (app), `CriStatuses.NormalizeResolution` (API, anciens APK compris) ; case et statut toujours cohérents en base.
+  - Anciens CRI : `partiellementResolu`, `enAttentePieces`, `escaladeNiveau2`, et `nonResolu` créé avant le 27/04 restent à suivre même sans la case (`isAncienChoix` / `IsAncienChoix`) : rouverts et réenregistrés, ils ne changent pas de sens.
+  - Stats, résumé de site, Excel : services seulement, brouillons exclus (`StatsFilter.Apply`). Données : `backend/sql/2026-11-17_cri_statuts_papier_{1,2,3}_*.sql` (aperçu en lecture seule, mise à jour, retour arrière).
+- **Pièges rencontrés** :
+  - Script rejoué : « aSuivre » sans la case relu Terminée → le script et l'API alignent la case sur le statut (les CRI concernés s'ajoutent aux récurrences).
+  - « Reste à faire » long : chassait les signatures de la page unique du PDF → 300 caractères à la saisie, 3 lignes dans le PDF.
+  - Nouveau CRI ouvert après un autre : l'état précédent est encore là à la première image → `key` et `name` propres au CRI pour les nouveaux champs. **Reste ouvert** pour les champs existants (ex. « Nom du client » du CRI précédent affiché, modèle vide).
+- **Limites** : un motif est perdu (pas l'état) si un ancien APK réenregistre le CRI ; l'étape 2 ne modifie pas le JSON `Data` (une décision de relecture ne tient qu'après réenregistrement dans l'app).
+- **Prévention** : retirer une étape de formulaire = vérifier que chaque champ lu par les stats reste saisissable (`cri_etat_form_test.dart`). Un statut nouveau passe par `CriStatuses` (API) et les enums Drift (app), jamais une chaîne en dur. Un script de données se teste rejoué deux fois.
+
 ## [2026-09-25] Dashboard : « Test » et « test » comptés comme deux sites, carte vide pour les sites saisis librement
 - **Symptôme** : onglet Sites avec « Test » et « test » séparés ; carte des sites sans aucun marqueur, « 10 sites non localisés ».
 - **Cause** : les stats regroupaient les sites sur le texte exact de `ClientSite`. Un CRI n'est rattaché au référentiel (`SiteID`) que si son nom est **identique** à `Sites.NomDuSite` (`CRIController.ResolveRelations`) : les sites saisis librement n'ont ni `SiteID` ni coordonnées.

@@ -32,7 +32,7 @@ public interface IGlobalStatsService
         StatsFilter filter, int limit, CancellationToken ct = default);
 
     /// <summary>
-    /// Sites à forte récurrence (sur la période), services non résolus depuis au moins
+    /// Sites à forte récurrence (sur la période), services « À suivre » depuis au moins
     /// <paramref name="staleDays"/> jours et escalades niveau 2 (sur la période).
     /// </summary>
     Task<DashboardAlertsDto> GetAlertsAsync(StatsFilter filter, int staleDays, CancellationToken ct = default);

@@ -293,14 +293,8 @@ mixin PdfBuilderCommon {
                 _buildRow([
                   _buildCheckboxGroup(
                     [
-                      _checkbox(
-                        'Terminée',
-                        cri.resolutionStatus == ResolutionStatus.resolu ||
-                            (!cri.additionalInterventionRequired &&
-                                !cri.devisARealiser &&
-                                !cri.facturable),
-                      ),
-                      _checkbox('A Suivre', cri.additionalInterventionRequired),
+                      _checkbox('Terminée', cri.isTerminee),
+                      _checkbox('A Suivre', !cri.isTerminee),
                       _checkbox('Devis à réaliser', cri.devisARealiser),
                       _checkbox('Facturable', cri.facturable),
                     ],
@@ -316,6 +310,11 @@ mixin PdfBuilderCommon {
                   ),
                 ]),
               ]),
+              if (!cri.isTerminee)
+                _buildResteAFaire([
+                  cri.resolutionStatus.motif?.label,
+                  cri.followUpComments,
+                ]),
               pw.SizedBox(height: 6),
               _buildTableSection([
                 _buildLabelValueBlock(
@@ -445,6 +444,7 @@ mixin PdfBuilderCommon {
                   lineCount: 15,
                 ),
               ]),
+              _buildResteAFaire([cri.actionsToDo]),
 
               pw.Spacer(),
 
@@ -659,7 +659,11 @@ mixin PdfBuilderCommon {
     );
   }
 
-  pw.Widget _buildLabelValueBlock(String label, String value) {
+  pw.Widget _buildLabelValueBlock(
+    String label,
+    String value, {
+    int? maxLines,
+  }) {
     return pw.Container(
       width: double.infinity,
       padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -673,10 +677,30 @@ mixin PdfBuilderCommon {
         children: [
           pw.Text(label, style: _labelStyle),
           pw.SizedBox(height: 2),
-          pw.Text(value.isEmpty ? ' ' : value, style: _valueStyle),
+          pw.Text(
+            value.isEmpty ? ' ' : value,
+            style: _valueStyle,
+            maxLines: maxLines,
+          ),
           pw.SizedBox(height: 4),
         ],
       ),
+    );
+  }
+
+  /// « Reste à faire » sur 3 lignes au plus : la page est unique, un texte libre
+  /// plus long en chasserait les signatures (le texte entier reste dans le CRI).
+  pw.Widget _buildResteAFaire(Iterable<String?> parts) {
+    final text = parts
+        .map((p) => (p ?? '').trim().replaceAll(RegExp(r'\s*\n\s*'), ' ; '))
+        .where((p) => p.isNotEmpty)
+        .join(' - ');
+    if (text.isEmpty) return pw.SizedBox();
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 6),
+      child: _buildTableSection([
+        _buildLabelValueBlock('Reste à faire :', text, maxLines: 3),
+      ]),
     );
   }
 

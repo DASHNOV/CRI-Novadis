@@ -69,6 +69,7 @@ Controllers/ → Services (interface + impl) → NovadisDbContext → PostgreSQL
 ### Statistiques & dashboard
 
 - **Calcul côté API uniquement** : le frontend n'agrège jamais de CRI pour un chiffre du dashboard (plus de `DashboardRepository` local).
+- **États d'un CRI** : vocabulaire du CRI papier — service Terminée / À suivre (+ motif), projet En cours / Terminé. En code : enums `ResolutionStatus` / `ProjectStatus` (app), `CriStatuses` (API), jamais une chaîne en dur. Libellé affiché par `tryParse(...)?.label` / `CriStatuses.Label` (relisent les anciennes valeurs). Taux de résolution : services rendus seulement, « - » sans service.
 - **Un seul filtre** : `StatsFilter` (période alignée sur minuit, `from` / `to`, technicien, site) appliqué par `filter.Apply(query)`. Jamais `UtcNow.AddDays(-n)` ni `isAfter(début)` : le premier jour saisi à minuit serait perdu.
 - **Nouvel endpoint de stats** : `[FromQuery] StatsQuery` → `TryToFilter` (400 si incohérent) ; version personnelle dans `PersonalDashboardController` en forçant `TechnicianId` ; ajout d'un cas dans `StatsSqlTranslationTests` (la base InMemory ne vérifie pas la traduction SQL).
 - **Frontend** : providers `family` sur `StatsQuery` ; périmètre choisi par `dashboardIsGlobalProvider` (capacité `GlobalStats`) ; erreurs via `DashboardErrorView` (« Réessayer » = `ref.invalidate` du seul provider en échec).

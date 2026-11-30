@@ -1334,6 +1334,91 @@ class _CriServiceFormPageState extends ConsumerState<CriServiceFormPage> {
     );
   }
 
+  /// État de l'intervention, comme sur le CRI papier : Terminée ou À suivre ;
+  /// un « À suivre » précise son motif et ce qui reste à faire (facultatifs).
+  Widget _buildEtatIntervention(CriServiceFormState state) {
+    final cri = state.currentCri;
+    if (cri == null) return const SizedBox.shrink();
+    final notifier = ref.read(criServiceFormProvider.notifier);
+    final labelStyle = TextStyle(
+      color: AppTheme.textSecondary,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    );
+    final terminee = cri.isTerminee;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              key: const ValueKey('etat-terminee'),
+              label: const Text('Terminée'),
+              selected: terminee,
+              onSelected: (_) =>
+                  notifier.updateResolutionStatus(ResolutionStatus.resolu),
+            ),
+            ChoiceChip(
+              key: const ValueKey('etat-a-suivre'),
+              label: const Text('À suivre'),
+              selected: !terminee,
+              onSelected: (_) {
+                // Déjà à suivre : ne pas perdre le motif choisi.
+                if (terminee) {
+                  notifier.updateResolutionStatus(ResolutionStatus.aSuivre);
+                }
+              },
+            ),
+          ],
+        ),
+        if (!terminee) ...[
+          const SizedBox(height: 16),
+          Text('Motif (facultatif)', style: labelStyle),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final motif in ResolutionStatus.motifs)
+                ChoiceChip(
+                  key: ValueKey('motif-${motif.name}'),
+                  label: Text(motif.label),
+                  selected: cri.resolutionStatus == motif,
+                  onSelected: (selected) => notifier.updateResolutionStatus(
+                    selected ? motif : ResolutionStatus.aSuivre,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text('Reste à faire (facultatif)', style: labelStyle),
+          const SizedBox(height: 8),
+          FormBuilderTextField(
+            // Nom et clé propres au CRI : l'état du formulaire précédent est
+            // encore là à la première image, son texte ne doit pas rester affiché.
+            key: ValueKey('followUpComments-${cri.id}'),
+            name: 'followUpComments-${cri.id}',
+            initialValue: cri.followUpComments ?? '',
+            decoration: const InputDecoration(
+              hintText: 'Ce qu\'il reste à faire, pièce attendue, ticket constructeur…',
+              alignLabelWithHint: true,
+            ),
+            minLines: 2,
+            maxLines: 4,
+            // Tient sur les 3 lignes du PDF (page unique).
+            maxLength: 300,
+            textCapitalization: TextCapitalization.sentences,
+            onChanged: (value) =>
+                notifier.updateFollowUpInfo(followUpComments: value),
+          ),
+        ],
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
   /// Section 6: Validation
   Step _buildValidationStep(CriServiceFormState state, ThemeData theme) {
     return Step(
@@ -1345,7 +1430,7 @@ class _CriServiceFormPageState extends ConsumerState<CriServiceFormPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Statut de l\'intervention',
+            'État de l\'intervention',
             style: TextStyle(
               color: AppTheme.textSecondary,
               fontSize: 14,
@@ -1353,30 +1438,11 @@ class _CriServiceFormPageState extends ConsumerState<CriServiceFormPage> {
             ),
           ),
           const SizedBox(height: 8),
+          _buildEtatIntervention(state),
           Wrap(
             spacing: 16,
             runSpacing: 4,
             children: [
-              CheckboxListTile(
-                title: const Text('Terminée'),
-                value: state.currentCri?.resolutionStatus == ResolutionStatus.resolu,
-                onChanged: null,
-                controlAffinity: ListTileControlAffinity.leading,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
-              CheckboxListTile(
-                title: const Text('A Suivre'),
-                value: state.currentCri?.additionalInterventionRequired ?? false,
-                onChanged: (val) {
-                  ref.read(criServiceFormProvider.notifier).updateStatutIntervention(
-                    additionalInterventionRequired: val ?? false,
-                  );
-                },
-                controlAffinity: ListTileControlAffinity.leading,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
               CheckboxListTile(
                 title: const Text('Devis à réaliser'),
                 value: state.currentCri?.devisARealiser ?? false,

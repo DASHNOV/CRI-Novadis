@@ -269,6 +269,15 @@ class CriServiceFormNotifier extends StateNotifier<CriServiceFormState> {
     );
   }
 
+  /// Terminée, À suivre ou un motif d'À suivre (la case « À suivre » suit).
+  void updateResolutionStatus(ResolutionStatus status) {
+    if (state.currentCri == null) return;
+    state = state.copyWith(
+      currentCri: state.currentCri!.copyWith(resolutionStatus: status),
+      isDirty: true,
+    );
+  }
+
   void updateStatutIntervention({
     bool? devisARealiser,
     bool? facturable,

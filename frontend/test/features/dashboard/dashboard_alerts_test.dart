@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:novadis_cri/data/local/tables/cri_service_table.dart';
+import 'package:novadis_cri/features/dashboard/widgets/intervention_list_item.dart';
 import 'package:novadis_cri/features/dashboard/models/stats_query.dart';
 import 'package:novadis_cri/features/dashboard/providers/dashboard_providers.dart';
 import 'package:novadis_cri/features/dashboard/widgets/dashboard_alerts_banner.dart';
@@ -48,6 +50,27 @@ Widget _host(DashboardAlerts alerts) {
 }
 
 void main() {
+  testWidgets('pastille longue sur téléphone : le texte de la ligne reste lisible', (tester) async {
+    tester.view.physicalSize = const Size(430, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 33),
+          child: MobileInterventionListItem(
+            type: 'Service',
+            client: 'Alice Martin - 2h 0min',
+            date: DateTime(2026, 11, 2),
+            status: ResolutionStatus.escaladeConstructeur.label,
+          ),
+        ),
+      ),
+    ));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.text('Alice Martin - 2h 0min')).width, greaterThan(70));
+  });
+
   test('DashboardAlerts.fromJson', () {
     final alerts = DashboardAlerts.fromJson(_json);
     expect(alerts.sitesRecurrence.single.tauxRecurrence, 50);
@@ -60,10 +83,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1 site avec plus de 20 % de retours'), findsOneWidget);
-    expect(find.text('3 services non résolus depuis plus de 14 jours'), findsOneWidget);
+    expect(find.text('3 services à suivre depuis plus de 14 jours'), findsOneWidget);
     expect(find.textContaining('escalade'), findsNothing);
 
-    await tester.tap(find.text('3 services non résolus depuis plus de 14 jours'));
+    await tester.tap(find.text('3 services à suivre depuis plus de 14 jours'));
     await tester.pumpAndSettle();
     expect(find.text('… et 1 autre'), findsOneWidget);
   });

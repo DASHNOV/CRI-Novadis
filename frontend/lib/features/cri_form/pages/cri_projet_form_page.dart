@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:novadis_cri/core/theme/app_theme.dart';
 import 'package:novadis_cri/core/utils/form_validators.dart';
 import 'package:novadis_cri/data/local/tables/cri_projet_table.dart';
+import 'package:novadis_cri/data/models/cri_projet_model.dart';
 import 'package:novadis_cri/features/cri_form/controllers/cri_projet_controller.dart';
 import 'package:novadis_cri/features/cri_form/widgets/photo_picker.dart';
 import 'package:novadis_cri/features/cri_form/widgets/rich_markdown_field.dart';
@@ -1219,6 +1220,57 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
     );
   }
 
+  /// Avancement : En cours ou Terminé, et ce qui reste à faire (facultatif).
+  Widget _buildAvancement(CriProjetModel cri) {
+    final notifier = ref.read(criProjetFormProvider.notifier);
+    final labelStyle = TextStyle(
+      color: AppTheme.textSecondary,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Avancement du projet', style: labelStyle),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final s in ProjectStatus.values)
+              ChoiceChip(
+                key: ValueKey('avancement-${s.name}'),
+                label: Text(s.label),
+                selected: cri.projectStatus == s,
+                onSelected: (_) => notifier.updateFollowUpInfo(projectStatus: s),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text('Reste à faire (facultatif)', style: labelStyle),
+        const SizedBox(height: 8),
+        FormBuilderTextField(
+          // Nom et clé propres au CRI : l'état du formulaire précédent est
+          // encore là à la première image, son texte ne doit pas rester affiché.
+          key: ValueKey('actionsToDo-${cri.id}'),
+          name: 'actionsToDo-${cri.id}',
+          initialValue: cri.actionsToDo ?? '',
+          decoration: const InputDecoration(
+            hintText: 'Reste à faire côté Novadis ou installateur…',
+            alignLabelWithHint: true,
+          ),
+          minLines: 2,
+          maxLines: 4,
+          // Tient sur les 3 lignes du PDF (page unique).
+          maxLength: 300,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (value) => notifier.updateFollowUpInfo(actionsToDo: value),
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
   /// Section 5: Validation
   Step _buildValidationStep(CriProjetFormState state, ThemeData theme) {
     return Step(
@@ -1229,6 +1281,7 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (state.currentCri != null) _buildAvancement(state.currentCri!),
           PhotoPicker(
             initialPhotos: state.currentCri?.photos ?? [],
             maxPhotos: 5,

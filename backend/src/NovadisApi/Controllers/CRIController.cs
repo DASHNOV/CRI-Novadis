@@ -616,7 +616,7 @@ namespace NovadisApi.Controllers
 
                 // Champs Service
                 cri.TicketNumber = GetStringOrNull(root, "ticketNumber");
-                cri.ResolutionStatus = GetStringOrNull(root, "resolutionStatus");
+                var resolutionStatus = GetStringOrNull(root, "resolutionStatus");
 
                 if (root.TryGetProperty("additionalInterventionRequired", out var addIntProp))
                 {
@@ -626,11 +626,26 @@ namespace NovadisApi.Controllers
                         cri.AdditionalInterventionRequired = addIntProp.GetInt32() == 1;
                 }
 
+                // CRI papier : la case « À suivre » fait foi. Les versions de l'app
+                // d'avant le correctif envoient « nonResolu » par défaut, même pour une
+                // intervention terminée. Un projet n'a pas de résultat de service.
+                cri.ResolutionStatus = resolutionStatus;
+                if (cri.InterventionType == "Service"
+                    && (resolutionStatus is not null || cri.AdditionalInterventionRequired is not null))
+                {
+                    cri.ResolutionStatus = CriStatuses.NormalizeResolution(
+                        resolutionStatus,
+                        cri.AdditionalInterventionRequired ?? CriStatuses.IsASuivre(resolutionStatus),
+                        cri.CreatedAt);
+                    // Case et statut ne se contredisent jamais (récurrences, scripts SQL).
+                    cri.AdditionalInterventionRequired = cri.ResolutionStatus != CriStatuses.Terminee;
+                }
+
                 // Champs Projet
                 cri.ProjectName = GetStringOrNull(root, "projectName");
                 cri.ProjectNumber = GetStringOrNull(root, "projectNumber");
                 cri.ProjectPhase = GetStringOrNull(root, "projectPhase");
-                cri.ProjectStatus = GetStringOrNull(root, "projectStatus");
+                cri.ProjectStatus = CriStatuses.NormalizeProject(GetStringOrNull(root, "projectStatus"));
             }
             catch (JsonException ex)
             {

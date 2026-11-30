@@ -92,7 +92,7 @@ namespace NovadisApi.Models
         public string? TicketNumber { get; set; }
 
         [MaxLength(30)]
-        public string? ResolutionStatus { get; set; } // resolu, nonResolu, partiellementResolu, enAttente
+        public string? ResolutionStatus { get; set; } // voir CriStatuses : resolu (Terminée), aSuivre ou son motif
 
         public bool? AdditionalInterventionRequired { get; set; }
 
@@ -107,7 +107,7 @@ namespace NovadisApi.Models
         public string? ProjectPhase { get; set; } // etude, realisation, maintenance
 
         [MaxLength(30)]
-        public string? ProjectStatus { get; set; } // enCours, termine, suspendu
+        public string? ProjectStatus { get; set; } // voir CriStatuses : enCours, termine
 
         // ── Relations normalisées (Phase 2) ──
 

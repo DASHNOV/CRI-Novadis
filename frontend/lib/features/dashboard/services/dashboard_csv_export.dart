@@ -38,7 +38,7 @@ class DashboardCsvExport {
   static String sites(List<SiteStats> sites) => _table(
         [
           'Site', 'Client', 'Ville', 'Interventions', 'Services', 'Projets',
-          'Résolues', 'Non résolues', 'Récurrences', 'Taux de récurrence (%)',
+          'Terminées', 'À suivre', 'Récurrences', 'Taux de récurrence (%)',
           'Durée moyenne (min)', 'Techniciens', 'Catégorie principale',
           'Dernière intervention',
         ],
@@ -52,8 +52,8 @@ class DashboardCsvExport {
 
   static String technicians(List<TechnicianDetailedStats> technicians) => _table(
         [
-          'Technicien', 'Interventions', 'Services', 'Projets', 'Résolues',
-          'Non résolues', 'Récurrences', 'Heures', 'Durée moyenne (min)',
+          'Technicien', 'Interventions', 'Services', 'Projets', 'Terminées',
+          'À suivre', 'Récurrences', 'Heures', 'Durée moyenne (min)',
           'Sites', 'Clients', 'Dernière intervention',
         ],
         technicians.map((t) => [

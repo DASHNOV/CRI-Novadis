@@ -72,10 +72,12 @@ namespace NovadisApi.Controllers
                         .AverageAsync(c => (double?)c.DureeMinutes),
 
                     TotalResolu = await _context.CRIForms
-                        .CountAsync(c => c.TechnicianId == userId && c.ResolutionStatus == "resolu"),
+                        .CountAsync(c => c.TechnicianId == userId && c.InterventionType == "Service" && c.Status != "Draft"
+                            && c.ResolutionStatus == CriStatuses.Terminee),
 
                     TotalNonResolu = await _context.CRIForms
-                        .CountAsync(c => c.TechnicianId == userId && (c.ResolutionStatus == "nonResolu" || c.ResolutionStatus == "partiellementResolu")),
+                        .CountAsync(c => c.TechnicianId == userId && c.InterventionType == "Service" && c.Status != "Draft"
+                            && c.ResolutionStatus != null && c.ResolutionStatus != CriStatuses.Terminee),
 
                     TotalRecurrenceRequise = await _context.CRIForms
                         .CountAsync(c => c.TechnicianId == userId && c.AdditionalInterventionRequired == true)
