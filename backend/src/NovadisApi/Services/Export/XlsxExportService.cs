@@ -3,6 +3,7 @@ using ClosedXML.Excel;
 using Microsoft.EntityFrameworkCore;
 using NovadisApi.Data;
 using NovadisApi.Models;
+using NovadisApi.Models.DTOs;
 
 namespace NovadisApi.Services.Export
 {
@@ -169,7 +170,7 @@ namespace NovadisApi.Services.Export
                 ws.Cell(row, 2).Value = cri.TicketNumber ?? "-";
                 row++;
                 ws.Cell(row, 1).Value = "Statut résolution"; StyleLabel(ws.Cell(row, 1));
-                ws.Cell(row, 2).Value = cri.ResolutionStatus ?? "-";
+                ws.Cell(row, 2).Value = CriStatuses.Label(cri.ResolutionStatus);
                 ws.Cell(row, 3).Value = "Nouvelle intervention"; StyleLabel(ws.Cell(row, 3));
                 ws.Cell(row, 4).Value = cri.AdditionalInterventionRequired == true ? "Oui" : "Non";
                 row++;
@@ -184,7 +185,7 @@ namespace NovadisApi.Services.Export
                 ws.Cell(row, 1).Value = "Phase"; StyleLabel(ws.Cell(row, 1));
                 ws.Cell(row, 2).Value = cri.ProjectPhase ?? "-";
                 ws.Cell(row, 3).Value = "Statut projet"; StyleLabel(ws.Cell(row, 3));
-                ws.Cell(row, 4).Value = cri.ProjectStatus ?? "-";
+                ws.Cell(row, 4).Value = CriStatuses.Label(null, cri.ProjectStatus);
                 row++;
             }
 
@@ -262,12 +263,14 @@ namespace NovadisApi.Services.Export
             {
                 previousQuery = previousQuery.Where(c => c.TechnicianId == requesterId);
             }
-            // Seuls trois totaux servent à la comparaison : agrégés en SQL. Charger les
+            // Seuls quatre totaux servent à la comparaison : agrégés en SQL. Charger les
             // entités (Data JSON + signatures base64) doublait la mémoire d'un export annuel.
             var previous = new PeriodTotals(
                 await previousQuery.CountAsync(),
                 await previousQuery.SumAsync(c => c.DureeMinutes ?? 0),
-                await previousQuery.CountAsync(c => c.ResolutionStatus == "resolu" || c.ProjectStatus == "termine"));
+                await previousQuery.CountAsync(c => c.InterventionType == "Service" && c.Status != CriInputDto.DraftStatus),
+                await previousQuery.CountAsync(c => c.InterventionType == "Service" && c.Status != CriInputDto.DraftStatus
+                    && c.ResolutionStatus == CriStatuses.Terminee));
 
             using var wb = new XLWorkbook();
             BuildCoverSheet(wb, cris, period, range, allTechnicians, detailLevel);
@@ -373,7 +376,7 @@ namespace NovadisApi.Services.Export
         }
 
         /// <summary>Totaux de la période précédente, pour la section « Évolution ».</summary>
-        internal sealed record PeriodTotals(int Total, int DureeTotaleMinutes, int Resolus);
+        internal sealed record PeriodTotals(int Total, int DureeTotaleMinutes, int Services, int Terminees);
 
         private static void BuildSummarySheet(XLWorkbook wb, List<CRIForm> cris, PeriodTotals previous, ExportPeriod period, PeriodRange range, bool allTechnicians)
         {
@@ -415,8 +418,9 @@ namespace NovadisApi.Services.Export
             var dureeMoyenne = total > 0 ? (double)dureeTotale / total / 60.0 : 0.0;
             var sites = cris.Select(c => c.Site?.NomDuSite ?? c.ClientSite ?? "").Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().Count();
             var techniciens = cris.Select(c => c.TechnicianId).Distinct().Count();
-            var resolus = cris.Count(c => c.ResolutionStatus == "resolu" || c.ProjectStatus == "termine");
-            var tauxResolution = total > 0 ? Math.Round(resolus / (double)total * 100.0, 1) : 0.0;
+            var tauxResolution = ResolutionRate(
+                cris.Count(c => IsRenderedService(c) && c.ResolutionStatus == CriStatuses.Terminee),
+                cris.Count(IsRenderedService));
             WriteKpi(ws, ref row, "Total CRI", total);
             WriteKpi(ws, ref row, "CRI soumis", soumis);
             WriteKpi(ws, ref row, "Brouillons", brouillons);
@@ -429,19 +433,23 @@ namespace NovadisApi.Services.Export
             {
                 WriteKpi(ws, ref row, "Techniciens actifs", techniciens);
             }
-            WriteKpi(ws, ref row, "Taux de résolution global (%)", tauxResolution, HighlightForRate(tauxResolution));
+            if (tauxResolution is { } taux)
+                WriteKpi(ws, ref row, "Résolution services (%)", taux, HighlightForRate(taux));
+            else
+                WriteKpi(ws, ref row, "Résolution services (%)", "-");
 
             row++;
             SectionHeader(ws, row++, "Évolution vs période précédente");
 
             var prevTotal = previous.Total;
             var prevDureeTotale = previous.DureeTotaleMinutes;
-            var prevResolus = previous.Resolus;
-            var prevTauxResolution = prevTotal > 0 ? Math.Round(prevResolus / (double)prevTotal * 100.0, 1) : 0.0;
+            var prevTauxResolution = ResolutionRate(previous.Terminees, previous.Services);
 
             WriteTrendKpi(ws, ref row, "Nb interventions", total, prevTotal);
             WriteTrendKpi(ws, ref row, "Durée totale (h)", Math.Round(dureeTotale / 60.0, 2), Math.Round(prevDureeTotale / 60.0, 2));
-            WriteTrendKpi(ws, ref row, "Taux de résolution (%)", tauxResolution, prevTauxResolution);
+            // Sans service sur l'une des deux périodes, aucun taux à comparer.
+            if (tauxResolution is { } current && prevTauxResolution is { } previousRate)
+                WriteTrendKpi(ws, ref row, "Taux de résolution (%)", current, previousRate);
 
             row++;
             SectionHeader(ws, row++, "Répartition par catégorie");
@@ -584,8 +592,10 @@ namespace NovadisApi.Services.Export
                 ws.Cell(r, 10).Value = cri.DureeMinutes.HasValue ? Math.Round(cri.DureeMinutes.Value / 60.0, 2) : 0;
                 ws.Cell(r, 11).Value = cri.HeureDebut?.ToString(@"hh\:mm") ?? "-";
                 ws.Cell(r, 12).Value = cri.HeureFin?.ToString(@"hh\:mm") ?? "-";
-                ws.Cell(r, 13).Value = cri.ResolutionStatus ?? cri.ProjectStatus ?? "-";
-                var resolutionBadge = BadgeForResolution(cri.ResolutionStatus, cri.ProjectStatus);
+                // Un projet n'a pas de résultat de service.
+                var resolution = cri.InterventionType == "Service" ? cri.ResolutionStatus : null;
+                ws.Cell(r, 13).Value = CriStatuses.Label(resolution, cri.ProjectStatus);
+                var resolutionBadge = BadgeForResolution(resolution, cri.ProjectStatus);
                 ws.Cell(r, 13).Style.Fill.BackgroundColor = resolutionBadge.Bg;
                 ws.Cell(r, 13).Style.Font.FontColor = resolutionBadge.Fg;
                 ws.Cell(r, 13).Style.Font.Bold = true;
@@ -649,7 +659,7 @@ namespace NovadisApi.Services.Export
         {
             var ws = wb.Worksheets.Add("Par site");
 
-            string[] headers = { "Site", "Nb interventions", "Durée totale (h)", "Durée moyenne (h)", "Résolus", "Taux résolution (%)" };
+            string[] headers = { "Site", "Nb interventions", "Durée totale (h)", "Durée moyenne (h)", "Services terminés", "Taux résolution (%)" };
             for (var i = 0; i < headers.Length; i++)
             {
                 ws.Cell(1, i + 1).Value = headers[i];
@@ -663,15 +673,17 @@ namespace NovadisApi.Services.Export
                 {
                     var count = g.Count();
                     var totalMinutes = g.Sum(c => c.DureeMinutes ?? 0);
-                    var resolus = g.Count(c => c.ResolutionStatus == "resolu" || c.ProjectStatus == "termine");
+                    var services = g.Count(IsRenderedService);
+                    var terminees = g.Count(c => IsRenderedService(c) && c.ResolutionStatus == CriStatuses.Terminee);
                     return new
                     {
                         Site = g.Key,
                         Count = count,
                         TotalHours = Math.Round(totalMinutes / 60.0, 2),
                         AvgHours = count > 0 ? Math.Round(totalMinutes / (double)count / 60.0, 2) : 0.0,
-                        Resolus = resolus,
-                        Taux = count > 0 ? Math.Round(resolus / (double)count * 100.0, 1) : 0.0,
+                        Services = services,
+                        Terminees = terminees,
+                        Taux = ResolutionRate(terminees, services),
                     };
                 })
                 .OrderByDescending(x => x.Count)
@@ -688,12 +700,8 @@ namespace NovadisApi.Services.Export
                 ws.Cell(r, 2).Value = g.Count;
                 ws.Cell(r, 3).Value = g.TotalHours;
                 ws.Cell(r, 4).Value = g.AvgHours;
-                ws.Cell(r, 5).Value = g.Resolus;
-                ws.Cell(r, 6).Value = g.Taux;
-                var tauxBadge = HighlightForRate(g.Taux);
-                ws.Cell(r, 6).Style.Fill.BackgroundColor = tauxBadge.Bg;
-                ws.Cell(r, 6).Style.Font.FontColor = tauxBadge.Fg;
-                ws.Cell(r, 6).Style.Font.Bold = true;
+                ws.Cell(r, 5).Value = g.Terminees;
+                WriteRate(ws.Cell(r, 6), g.Taux);
                 ApplyRankBadge(ws.Cell(r, 1), r - 1);
                 r++;
             }
@@ -706,8 +714,8 @@ namespace NovadisApi.Services.Export
                 var totalRow = r;
                 var totalCount = groups.Sum(g => g.Count);
                 var totalHours = groups.Sum(g => g.TotalHours);
-                var totalResolus = groups.Sum(g => g.Resolus);
-                var totalTaux = totalCount > 0 ? Math.Round(totalResolus / (double)totalCount * 100.0, 1) : 0.0;
+                var totalTerminees = groups.Sum(g => g.Terminees);
+                var totalTaux = ResolutionRate(totalTerminees, groups.Sum(g => g.Services));
 
                 var label = ws.Range(totalRow, 1, totalRow, 1);
                 label.Value = "TOTAL";
@@ -718,15 +726,15 @@ namespace NovadisApi.Services.Export
                 ws.Cell(totalRow, 2).Value = totalCount;
                 ws.Cell(totalRow, 3).Value = totalHours;
                 ws.Cell(totalRow, 4).Value = totalCount > 0 ? Math.Round(totalHours / totalCount, 2) : 0.0;
-                ws.Cell(totalRow, 5).Value = totalResolus;
-                ws.Cell(totalRow, 6).Value = totalTaux;
+                ws.Cell(totalRow, 5).Value = totalTerminees;
+                WriteRate(ws.Cell(totalRow, 6), totalTaux);
                 ws.Range(totalRow, 2, totalRow, headers.Length).Style.Fill.BackgroundColor = AccentBg;
                 ws.Range(totalRow, 2, totalRow, headers.Length).Style.Font.FontColor = HeaderFg;
                 ws.Range(totalRow, 1, totalRow, headers.Length).Style.Font.Bold = true;
                 ws.Row(totalRow).Height = 20;
                 r++;
             }
-            double[] widths = { 32, 14, 16, 18, 12, 18 };
+            double[] widths = { 32, 14, 16, 18, 18, 18 };
             for (var i = 0; i < widths.Length; i++)
             {
                 ws.Column(i + 1).Width = widths[i];
@@ -739,7 +747,7 @@ namespace NovadisApi.Services.Export
         {
             var ws = wb.Worksheets.Add("Par technicien");
 
-            string[] headers = { "Technicien", "Email", "Nb interventions", "Durée totale (h)", "Durée moyenne (h)", "Résolus", "Taux résolution (%)" };
+            string[] headers = { "Technicien", "Email", "Nb interventions", "Durée totale (h)", "Durée moyenne (h)", "Services terminés", "Taux résolution (%)" };
             for (var i = 0; i < headers.Length; i++)
             {
                 ws.Cell(1, i + 1).Value = headers[i];
@@ -758,7 +766,8 @@ namespace NovadisApi.Services.Export
                 {
                     var count = g.Count();
                     var totalMinutes = g.Sum(c => c.DureeMinutes ?? 0);
-                    var resolus = g.Count(c => c.ResolutionStatus == "resolu" || c.ProjectStatus == "termine");
+                    var services = g.Count(IsRenderedService);
+                    var terminees = g.Count(c => IsRenderedService(c) && c.ResolutionStatus == CriStatuses.Terminee);
                     return new
                     {
                         g.Key.Name,
@@ -766,8 +775,9 @@ namespace NovadisApi.Services.Export
                         Count = count,
                         TotalHours = Math.Round(totalMinutes / 60.0, 2),
                         AvgHours = count > 0 ? Math.Round(totalMinutes / (double)count / 60.0, 2) : 0.0,
-                        Resolus = resolus,
-                        Taux = count > 0 ? Math.Round(resolus / (double)count * 100.0, 1) : 0.0,
+                        Services = services,
+                        Terminees = terminees,
+                        Taux = ResolutionRate(terminees, services),
                     };
                 })
                 .OrderByDescending(x => x.Count)
@@ -785,12 +795,8 @@ namespace NovadisApi.Services.Export
                 ws.Cell(r, 3).Value = g.Count;
                 ws.Cell(r, 4).Value = g.TotalHours;
                 ws.Cell(r, 5).Value = g.AvgHours;
-                ws.Cell(r, 6).Value = g.Resolus;
-                ws.Cell(r, 7).Value = g.Taux;
-                var tauxBadge = HighlightForRate(g.Taux);
-                ws.Cell(r, 7).Style.Fill.BackgroundColor = tauxBadge.Bg;
-                ws.Cell(r, 7).Style.Font.FontColor = tauxBadge.Fg;
-                ws.Cell(r, 7).Style.Font.Bold = true;
+                ws.Cell(r, 6).Value = g.Terminees;
+                WriteRate(ws.Cell(r, 7), g.Taux);
                 ApplyRankBadge(ws.Cell(r, 1), r - 1);
                 r++;
             }
@@ -803,8 +809,8 @@ namespace NovadisApi.Services.Export
                 var totalRow = r;
                 var totalCount = groups.Sum(g => g.Count);
                 var totalHours = groups.Sum(g => g.TotalHours);
-                var totalResolus = groups.Sum(g => g.Resolus);
-                var totalTaux = totalCount > 0 ? Math.Round(totalResolus / (double)totalCount * 100.0, 1) : 0.0;
+                var totalTerminees = groups.Sum(g => g.Terminees);
+                var totalTaux = ResolutionRate(totalTerminees, groups.Sum(g => g.Services));
 
                 var label = ws.Range(totalRow, 1, totalRow, 2).Merge();
                 label.Value = "TOTAL";
@@ -815,15 +821,15 @@ namespace NovadisApi.Services.Export
                 ws.Cell(totalRow, 3).Value = totalCount;
                 ws.Cell(totalRow, 4).Value = totalHours;
                 ws.Cell(totalRow, 5).Value = totalCount > 0 ? Math.Round(totalHours / totalCount, 2) : 0.0;
-                ws.Cell(totalRow, 6).Value = totalResolus;
-                ws.Cell(totalRow, 7).Value = totalTaux;
+                ws.Cell(totalRow, 6).Value = totalTerminees;
+                WriteRate(ws.Cell(totalRow, 7), totalTaux);
                 ws.Range(totalRow, 3, totalRow, headers.Length).Style.Fill.BackgroundColor = AccentBg;
                 ws.Range(totalRow, 3, totalRow, headers.Length).Style.Font.FontColor = HeaderFg;
                 ws.Range(totalRow, 1, totalRow, headers.Length).Style.Font.Bold = true;
                 ws.Row(totalRow).Height = 20;
                 r++;
             }
-            double[] widths = { 28, 28, 16, 18, 18, 12, 18 };
+            double[] widths = { 28, 28, 16, 18, 18, 18, 18 };
             for (var i = 0; i < widths.Length; i++)
             {
                 ws.Column(i + 1).Width = widths[i];
@@ -961,6 +967,29 @@ namespace NovadisApi.Services.Export
         }
 
         /// <summary>Seuils métier: &lt;50% critique, 50-80% à surveiller, &gt;=80% bon.</summary>
+        /// <summary>Service rendu : entre dans le taux de résolution (brouillons et projets exclus).</summary>
+        private static bool IsRenderedService(CRIForm cri) =>
+            cri.InterventionType == "Service" && cri.Status != CriInputDto.DraftStatus;
+
+        /// <summary>Taux de résolution (%) = services Terminés / services ; <c>null</c> sans service.</summary>
+        private static double? ResolutionRate(int terminees, int services) =>
+            services > 0 ? Math.Round(terminees / (double)services * 100.0, 1) : null;
+
+        /// <summary>Taux coloré, « - » sans service (pas un 0 % rouge).</summary>
+        private static void WriteRate(IXLCell cell, double? rate)
+        {
+            if (rate is not { } value)
+            {
+                cell.Value = "-";
+                return;
+            }
+            cell.Value = value;
+            var badge = HighlightForRate(value);
+            cell.Style.Fill.BackgroundColor = badge.Bg;
+            cell.Style.Font.FontColor = badge.Fg;
+            cell.Style.Font.Bold = true;
+        }
+
         private static (XLColor Bg, XLColor Fg) HighlightForRate(double ratePercent) => ratePercent switch
         {
             >= 80.0 => (SuccessBg, SuccessFg),
@@ -978,9 +1007,9 @@ namespace NovadisApi.Services.Export
 
         private static (XLColor Bg, XLColor Fg) BadgeForResolution(string? resolutionStatus, string? projectStatus)
         {
-            if (resolutionStatus == "resolu" || projectStatus == "termine") return (SuccessBg, SuccessFg);
-            if (resolutionStatus == "nonResolu" || projectStatus == "suspendu") return (DangerBg, DangerFg);
-            if (resolutionStatus == "partiellementResolu" || resolutionStatus == "enAttente" || projectStatus == "enCours") return (WarningBg, WarningFg);
+            if (resolutionStatus == CriStatuses.Terminee || projectStatus == CriStatuses.ProjetTermine) return (SuccessBg, SuccessFg);
+            if (resolutionStatus != null && CriStatuses.Escalades.Contains(resolutionStatus)) return (DangerBg, DangerFg);
+            if (resolutionStatus != null || projectStatus != null) return (WarningBg, WarningFg);
             return (NeutralBg, NeutralFg);
         }
 

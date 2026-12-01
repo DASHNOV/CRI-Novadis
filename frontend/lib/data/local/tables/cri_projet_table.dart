@@ -182,20 +182,29 @@ class SoftwareEntry {
   }
 }
 
-/// Statuts du projet
+/// Avancement du projet : En cours ou Terminé. Valeurs historiques
+/// (`enAttenteValidation`, `suspendu`) relues comme En cours.
 enum ProjectStatus {
   enCours('En cours'),
-  enAttenteValidation('En attente validation'),
-  termine('Terminé'),
-  suspendu('Suspendu');
+  termine('Terminé');
 
   final String label;
   const ProjectStatus(this.label);
 
-  static ProjectStatus fromString(String value) {
-    return ProjectStatus.values.firstWhere(
-      (e) => e.name == value || e.label == value,
-      orElse: () => ProjectStatus.enCours,
-    );
+  /// Avancement lu (nom, libellé ou valeur historique), null si inconnu.
+  static ProjectStatus? tryParse(String? value) {
+    switch (value) {
+      case 'enAttenteValidation':
+      case 'En attente validation':
+      case 'suspendu':
+      case 'Suspendu':
+        return enCours;
+    }
+    for (final s in ProjectStatus.values) {
+      if (s.name == value || s.label == value) return s;
+    }
+    return null;
   }
+
+  static ProjectStatus fromString(String? value) => tryParse(value) ?? enCours;
 }

@@ -91,7 +91,7 @@ namespace NovadisApi.Models.DTOs
         /// <summary>Un site n'est signalé qu'à partir de ce nombre d'interventions (1 retour sur 1 = 100 % : bruit).</summary>
         public int MinInterventionsSite { get; set; }
 
-        /// <summary>Ancienneté (jours) à partir de laquelle un CRI non résolu est signalé.</summary>
+        /// <summary>Ancienneté (jours) à partir de laquelle un service « À suivre » est signalé.</summary>
         public int JoursSansResolution { get; set; }
 
         public List<SiteAlertDto> SitesRecurrence { get; set; } = new();

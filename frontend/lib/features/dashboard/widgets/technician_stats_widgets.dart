@@ -174,7 +174,7 @@ class TechnicianStatsCard extends StatelessWidget {
                       DashboardMetric('Durée moy.', tech.dureeMoyenneFormatee),
                       DashboardMetric('Services', '${tech.totalServices}'),
                       DashboardMetric('Projets', '${tech.totalProjets}'),
-                      DashboardMetric('Résolues', '${tech.totalResolu}'),
+                      DashboardMetric('Terminées', '${tech.totalResolu}'),
                       DashboardMetric('Récurrences', '${tech.totalRecurrenceRequise}'),
                     ],
                   ),

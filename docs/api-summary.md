@@ -118,7 +118,7 @@ duration?, status, data?, technicianSignature?, clientSignature?
 | GET | `/stats/distribution` | filtre ↓ | Crosstabs et évolution mensuelle |
 | GET | `/stats/evolution` | filtre ↓ | Courbe : `{ granularity: day\|week\|month, points: [{ debut, label, total, services, projets, resolu }] }` |
 | GET | `/stats/recent` | filtre ↓, `&limit=10` (1–100) | Dernières interventions (date d'intervention décroissante), sans `data` |
-| GET | `/stats/alerts` | filtre ↓, `&staleDays=14` (1–365) | `DashboardAlertsDto` : sites > 20 % de récurrence (≥ 3 CRI, sur la période), services non résolus dont l'intervention date d'au moins `staleDays` jours (depuis le début de la période), escalades niveau 2 (période) ; 20 éléments max par liste + totaux |
+| GET | `/stats/alerts` | filtre ↓, `&staleDays=14` (1–365) | `DashboardAlertsDto` : sites > 20 % de récurrence (≥ 3 CRI, sur la période), services « À suivre » (tout statut sauf `resolu`) dont l'intervention date d'au moins `staleDays` jours (depuis le début de la période), escalades constructeur / éditeur (période, `escaladeNiveau2` historique compris) ; 20 éléments max par liste + totaux |
 
 **Filtre commun des stats** (`StatsQuery` → `StatsFilter`, `/stats*` ici et `/api/personal/dashboard`)
 - `period=N` : les N derniers jours, aujourd'hui compris (`[minuit J-(N-1), …[`, sans borne haute). Max 3660.
@@ -136,6 +136,7 @@ duration?, status, data?, technicianSignature?, clientSignature?
   "repartitionParVille": { "Paris": 5, "Lyon": 2 }
 }
 ```
+- Toutes les stats excluent les brouillons. `totalResolu` = services Terminés, `totalNonResolu` = services À suivre (projets exclus) ; taux de résolution = `totalResolu / totalServices`.
 - `periodePrecedente` : `{ totalInterventions, totalResolu, dureeMoyenneMinutes, totalRecurrenceRequise }` sur la période précédente de même durée (tendances) ; `null` sans période.
 - `SiteStatsDto` (`/stats/by-site`) : `latitude`, `longitude`, `geocodagePrecision` (`housenumber` / `street` / `locality` / `municipality`) et `localisationSource` (`referentiel` / `cri` : adresse saisie dans le CRI le plus récent, pour un site hors référentiel) — `null` si non géocodé ou à vérifier.
 - Sites regroupés **sans tenir compte de la casse ni des espaces en bord** (« Test » = « test ») ; nom affiché = graphie la plus fréquente ; le filtre `site=` suit la même règle.
@@ -282,7 +283,7 @@ Visibilité : avec `DocumentsReadAll` (Admin, Supervisor), liste et `download` d
 | `clientSite` | string? | Nom du site client |
 | `ville` / `codePostal` | string? | Localisation |
 | `ticketNumber` | string? | Numéro de ticket (Service) |
-| `resolutionStatus` | string? | `resolu` / `nonResolu` / `partiellementResolu` / `enAttente` |
+| `resolutionStatus` | string? | CRI papier : `resolu` (Terminée), `aSuivre`, `pieceARemplacer`, `escaladeConstructeur`, `interventionAPlanifier`, `attenteClient` — normalisé à l'enregistrement d'après `additionalInterventionRequired` (anciennes valeurs acceptées) |
 | `projectName` / `projectNumber` | string? | Champs Projet |
 | `projectPhase` | string? | `etude` / `realisation` / `maintenance` |
 | `technicianSignature` | string? | Base64 |

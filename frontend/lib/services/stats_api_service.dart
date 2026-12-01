@@ -113,7 +113,7 @@ class StatsApiService {
         {...query.toQueryParameters(), ...extra},
       );
 
-  /// KPI (total, résolus, durée moyenne, récurrences…) du périmètre.
+  /// KPI (total, terminées, durée moyenne, récurrences…) du périmètre.
   Future<GlobalStats> getDashboardStats(StatsQuery query, {required bool global}) async {
     final data = await _getDashboard(
       '/global/stats',
@@ -166,7 +166,7 @@ class StatsApiService {
         .toList();
   }
 
-  /// Alertes : sites à forte récurrence, services non résolus depuis
+  /// Alertes : sites à forte récurrence, services « À suivre » depuis
   /// [staleDays] jours, escalades.
   Future<DashboardAlerts> getAlerts(
     StatsQuery query, {

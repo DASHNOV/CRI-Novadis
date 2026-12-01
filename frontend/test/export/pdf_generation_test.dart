@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:novadis_cri/data/local/app_database.dart';
+import 'package:novadis_cri/data/local/tables/cri_service_table.dart';
+import 'package:novadis_cri/data/models/cri_projet_model.dart';
 import 'package:novadis_cri/data/models/cri_service_model.dart';
 import 'package:novadis_cri/features/export/services/pdf_builder_common.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -69,6 +71,28 @@ CriServiceModel _cri(List<String> photos) {
 }
 
 void main() {
+  group('états du CRI papier : le PDF se génère', () {
+    test('service : chaque état et motif, reste à faire long compris', () async {
+      for (final status in ResolutionStatus.values) {
+        final cri = _cri(const []).copyWith(
+          resolutionStatus: status,
+          followUpComments: List.filled(60, 'Reste à faire très long.').join('\n'),
+          devisARealiser: true,
+        );
+        final doc = await _DiskPdfBuilder().buildCriServiceDocument(cri);
+        expect(await doc.save(), isNotEmpty, reason: status.name);
+      }
+    });
+
+    test('projet : reste à faire long', () async {
+      final cri = CriProjetModel.empty(id: 'p', technicianName: 'Tech').copyWith(
+        actionsToDo: List.filled(60, 'Lever les réserves.').join('\n'),
+      );
+      final doc = await _DiskPdfBuilder().buildCriProjetDocument(cri);
+      expect(await doc.save(), isNotEmpty);
+    });
+  });
+
   group('decodeInlineImage', () {
     final jpeg = _jpeg(16, 16);
     final raw = base64Encode(jpeg);

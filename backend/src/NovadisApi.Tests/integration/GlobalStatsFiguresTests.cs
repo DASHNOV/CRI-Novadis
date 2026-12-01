@@ -58,6 +58,14 @@ public class GlobalStatsFiguresTests : IClassFixture<NovadisWebApplicationFactor
         Add(_t2, "Service", "Depannage", "Lyon", "SiteA", 30, "resolu", true, false);
         Add(_t2, "Project", "Installation", "Paris", "SiteB", 0, "enAttente", false, true);
         Add(_t2, "Service", "Maintenance", null, null, 90, "resolu", true, false);
+        // Brouillon : hors statistiques (aucun chiffre ci-dessous ne le compte).
+        db.CRIForms.Add(new CRIForm
+        {
+            Id = Guid.NewGuid(), TechnicianId = _t1, InterventionType = "Service", Category = "Depannage",
+            InterventionDate = new DateTime(2026, 3, 10, 8, 0, 0, DateTimeKind.Utc),
+            ClientName = "Client brouillon", ClientSite = "SiteA", Ville = "Lyon", DureeMinutes = 45,
+            ResolutionStatus = "aSuivre", AdditionalInterventionRequired = true, Data = "{}", Status = "Draft",
+        });
         await db.SaveChangesAsync();
     }
 
@@ -80,7 +88,8 @@ public class GlobalStatsFiguresTests : IClassFixture<NovadisWebApplicationFactor
         global.TotalProjets.Should().Be(2);
         global.TotalServices.Should().Be(4);
         global.TotalResolu.Should().Be(3);
-        global.TotalNonResolu.Should().Be(2);                // nonResolu + partiellementResolu
+        global.TotalNonResolu.Should().Be(1);                // service « À suivre » (n° 2) ; projets 3 et 5 exclus
+        global.TotalNonResolu.Should().Be(global.TotalServices - global.TotalResolu);   // taux = 3 / 4
         global.TotalRecurrenceRequise.Should().Be(2);
         global.RepartitionParVille.Should().BeEquivalentTo(new Dictionary<string, int> { ["Lyon"] = 3, ["Paris"] = 2 });
 
@@ -109,7 +118,7 @@ public class GlobalStatsFiguresTests : IClassFixture<NovadisWebApplicationFactor
         t1.DureeMoyenneMinutes.Should().Be(90);
         t1.TotalHeures.Should().Be(3);
         t1.TotalResolu.Should().Be(1);
-        t1.TotalNonResolu.Should().Be(2);
+        t1.TotalNonResolu.Should().Be(1);                    // le projet 3 n'est pas un service à suivre
         t1.SitesDistincts.Should().Be(2);
         t1.RepartitionParType.Should().BeEquivalentTo(new Dictionary<string, int>
             { ["Service"] = 2, ["Projet"] = 1, ["Maintenance"] = 2, ["Installation"] = 1 });
@@ -124,7 +133,7 @@ public class GlobalStatsFiguresTests : IClassFixture<NovadisWebApplicationFactor
         distribution.RepartitionParCategorie.Should().BeEquivalentTo(new Dictionary<string, int>
             { ["Maintenance"] = 3, ["Installation"] = 2, ["Depannage"] = 1 });
         distribution.EvolutionMensuelle.Should().ContainSingle()
-            .Which.TotalInterventions.Should().Be(6);
+            .Which.Should().Match<NovadisApi.Models.DTOs.EvolutionMensuelleEntry>(e => e.TotalInterventions == 6 && e.Resolu == 3);
         distribution.CategorieParSite.Select(e => (e.Ligne, e.Colonne, e.Valeur)).Should().BeEquivalentTo(new[]
             { ("SiteA", "Maintenance", 2), ("SiteB", "Installation", 2), ("SiteA", "Depannage", 1) });
     }

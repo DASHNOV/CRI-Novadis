@@ -13,7 +13,7 @@ namespace NovadisApi.Tests.Integration;
 ///   SiteR   4 CRI dont 2 avec retour  → 50 %  : signalé
 ///   SiteS   1 CRI avec retour         → 100 % mais &lt; 3 CRI : bruit, non signalé
 ///   SiteOK  5 CRI dont 1 avec retour  → 20 %  : seuil non dépassé
-///   Services non résolus : J-20 (nonResolu), J-15 (escaladeNiveau2), J-5 (trop récent)
+///   Services à suivre : J-20 (nonResolu), J-15 (escaladeNiveau2), J-5 (trop récent)
 ///   Projet « enCours » à J-30 : un projet n'est pas un service non résolu
 /// </summary>
 public class DashboardAlertsTests : IClassFixture<NovadisWebApplicationFactory>, IAsyncLifetime

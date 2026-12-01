@@ -159,7 +159,8 @@ void main() {
       expect(model.id, equals('test-id'));
       expect(model.technicianName, equals('John Doe'));
       expect(model.requestType, equals(ServiceRequestType.depannage));
-      expect(model.resolutionStatus, equals(ResolutionStatus.nonResolu));
+      expect(model.resolutionStatus, equals(ResolutionStatus.resolu));
+      expect(model.additionalInterventionRequired, isFalse);
       expect(model.isDraft, isTrue);
       // Numéro de ticket vide pour un brouillon (génération auto retirée, cf. commit 4cbd407)
       expect(model.ticketNumber, isEmpty);
@@ -225,20 +226,72 @@ void main() {
 
   group('ResolutionStatus enum', () {
     test('has correct labels', () {
-      expect(ResolutionStatus.resolu.label, equals('Résolu'));
+      expect(ResolutionStatus.resolu.label, equals('Terminée'));
+      expect(ResolutionStatus.aSuivre.label, equals('À suivre'));
       expect(
-        ResolutionStatus.partiellementResolu.label,
-        equals('Partiellement résolu'),
-      );
-      expect(ResolutionStatus.nonResolu.label, equals('Non résolu'));
-      expect(
-        ResolutionStatus.enAttentePieces.label,
-        equals('En attente pièces'),
+        ResolutionStatus.pieceARemplacer.label,
+        equals('Pièce à remplacer'),
       );
       expect(
-        ResolutionStatus.escaladeNiveau2.label,
-        equals('Escaladé niveau 2'),
+        ResolutionStatus.escaladeConstructeur.label,
+        equals('Escalade constructeur / éditeur'),
       );
+      expect(
+        ResolutionStatus.interventionAPlanifier.label,
+        equals('Intervention à planifier'),
+      );
+      expect(ResolutionStatus.attenteClient.label, equals('Attente client'));
+    });
+
+    test('fromString relit les valeurs historiques sans planter', () {
+      const expected = {
+        'resolu': ResolutionStatus.resolu,
+        'Résolu': ResolutionStatus.resolu,
+        'nonResolu': ResolutionStatus.aSuivre,
+        'Non résolu': ResolutionStatus.aSuivre,
+        'partiellementResolu': ResolutionStatus.aSuivre,
+        'Partiellement résolu': ResolutionStatus.aSuivre,
+        'enAttentePieces': ResolutionStatus.pieceARemplacer,
+        'En attente pièces': ResolutionStatus.pieceARemplacer,
+        'escaladeNiveau2': ResolutionStatus.escaladeConstructeur,
+        'Escaladé niveau 2': ResolutionStatus.escaladeConstructeur,
+        'valeurInconnue': ResolutionStatus.aSuivre,
+      };
+      expected.forEach((value, status) {
+        expect(ResolutionStatus.fromString(value), status, reason: value);
+      });
+      expect(ResolutionStatus.fromString(null), ResolutionStatus.aSuivre);
+      for (final s in ResolutionStatus.values) {
+        expect(ResolutionStatus.fromString(s.name), s);
+        expect(ResolutionStatus.fromString(s.label), s);
+      }
+    });
+
+    test('reconcile : la case « À suivre » fait foi', () {
+      for (final s in ResolutionStatus.values) {
+        expect(
+          ResolutionStatus.reconcile(s, aSuivre: false),
+          ResolutionStatus.resolu,
+        );
+        expect(
+          ResolutionStatus.reconcile(s, aSuivre: true),
+          s.isTerminee ? ResolutionStatus.aSuivre : s,
+        );
+      }
+    });
+  });
+
+  group('ProjectStatus enum', () {
+    test('fromString : En cours ou Terminé, valeurs historiques comprises', () {
+      expect(ProjectStatus.values.map((s) => s.label), ['En cours', 'Terminé']);
+      for (final value in ['termine', 'Terminé']) {
+        expect(ProjectStatus.fromString(value), ProjectStatus.termine);
+      }
+      for (final value in [
+        'enCours', 'suspendu', 'enAttenteValidation', 'Suspendu', 'inconnu', null,
+      ]) {
+        expect(ProjectStatus.fromString(value), ProjectStatus.enCours);
+      }
     });
   });
 }

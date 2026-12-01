@@ -422,7 +422,7 @@ class CriProjetModel {
       nextInterventionDate: json['nextInterventionDate'] != null
           ? DateTime.parse(json['nextInterventionDate'] as String)
           : null,
-      projectStatus: ProjectStatus.fromString(json['projectStatus'] as String),
+      projectStatus: ProjectStatus.fromString(json['projectStatus'] as String?),
       photos: json['photos'] != null
           ? List<String>.from(jsonDecode(json['photos'] as String))
           : [],

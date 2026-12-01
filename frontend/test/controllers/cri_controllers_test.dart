@@ -116,6 +116,17 @@ void main() {
       );
     });
 
+    test('updateFollowUpInfo : avancement et reste à faire', () {
+      notifier.initNewForm(technicianName: 'Test');
+      notifier.updateFollowUpInfo(
+        projectStatus: ProjectStatus.termine,
+        actionsToDo: 'Lever les réserves',
+      );
+      final cri = container.read(criProjetFormProvider).currentCri!;
+      expect(cri.projectStatus, ProjectStatus.termine);
+      expect(cri.actionsToDo, 'Lever les réserves');
+    });
+
     test('updatePhotos updates photo list', () {
       notifier.initNewForm(technicianName: 'Test');
 
@@ -200,8 +211,40 @@ void main() {
       expect(state.currentCri!.technicianName, equals('Test Technician'));
       expect(
         state.currentCri!.resolutionStatus,
-        equals(ResolutionStatus.nonResolu),
+        equals(ResolutionStatus.resolu),
       );
+      expect(state.currentCri!.additionalInterventionRequired, isFalse);
+    });
+
+    test('« À suivre » décochée → Terminée ; cochée → À suivre ou son motif', () {
+      notifier.initNewForm(technicianName: 'Test');
+      ResolutionStatus status() =>
+          container.read(criServiceFormProvider).currentCri!.resolutionStatus;
+      bool box() => container
+          .read(criServiceFormProvider)
+          .currentCri!
+          .additionalInterventionRequired;
+
+      notifier.updateResolutionStatus(ResolutionStatus.aSuivre);
+      expect((status(), box()), (ResolutionStatus.aSuivre, true));
+      expect(container.read(criServiceFormProvider).isDirty, isTrue);
+
+      notifier.updateResolutionStatus(ResolutionStatus.pieceARemplacer);
+      expect((status(), box()), (ResolutionStatus.pieceARemplacer, true));
+
+      // Une autre saisie ne touche ni au motif ni à la case.
+      notifier.updateStatutIntervention(devisARealiser: true, facturable: true);
+      notifier.updateFollowUpInfo(followUpComments: 'Commander la carte');
+      expect((status(), box()), (ResolutionStatus.pieceARemplacer, true));
+
+      notifier.updateResolutionStatus(ResolutionStatus.resolu);
+      expect((status(), box()), (ResolutionStatus.resolu, false));
+
+      // La case seule (ancien chemin) décide aussi du statut.
+      notifier.updateStatutIntervention(additionalInterventionRequired: true);
+      expect((status(), box()), (ResolutionStatus.aSuivre, true));
+      notifier.updateStatutIntervention(additionalInterventionRequired: false);
+      expect((status(), box()), (ResolutionStatus.resolu, false));
     });
 
     test('updateGeneralInfo auto-calculates duration', () {

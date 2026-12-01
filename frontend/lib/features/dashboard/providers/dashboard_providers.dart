@@ -192,7 +192,7 @@ final recentInterventionsProvider = FutureProvider.autoDispose
           );
     });
 
-/// Ancienneté (jours) à partir de laquelle un service non résolu est signalé.
+/// Ancienneté (jours) à partir de laquelle un service « À suivre » est signalé.
 final alertStaleDaysProvider = StateProvider<int>((ref) => 14);
 
 /// Alertes du périmètre.

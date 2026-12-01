@@ -183,8 +183,13 @@ Désactivé en environnement `Test`.
 - **Statut** : `Status` (Draft → Submitted → Validated), `CreatedAt`, `UpdatedAt`, `SubmittedAt`
 - **Timing** : `InterventionDate`, `HeureDebut`, `HeureFin`, `DureeMinutes`
 - **Client** : `ClientName`, `ClientSite`, `ClientContact`, `ClientEmail`, `Ville`, `CodePostal`
-- **Service** : `TicketNumber`, `ResolutionStatus`
-- **Projet** : `ProjectName`, `ProjectNumber`, `ProjectPhase`, `ProjectStatus`
+- **Service** : `TicketNumber`, `ResolutionStatus` (`CriStatuses` : `resolu` = Terminée, sinon À suivre = `aSuivre` ou motif `pieceARemplacer` / `escaladeConstructeur` / `interventionAPlanifier` / `attenteClient`), `AdditionalInterventionRequired` (case « À suivre », fait foi, toujours cohérente avec le statut)
+- **Projet** : `ProjectName`, `ProjectNumber`, `ProjectPhase`, `ProjectStatus` (`enCours` / `termine`)
+- **États du CRI (CRI papier)** :
+  - App : `ResolutionStatus` (`cri_service_table.dart`), `reconcile` dans le constructeur de `CriServiceModel`, `tryParse` relit les anciennes valeurs, `isAncienChoix` garde leur sens. Défaut d'un nouveau CRI : Terminée.
+  - Saisie à l'étape Validation : service Terminée / À suivre + motif + « Reste à faire » (`followUpComments`) ; projet En cours / Terminé + « Reste à faire » (`actionsToDo`). PDF : cases + ligne « Reste à faire ».
+  - API : normalisation dans `CRIController.ExtractDataFields` (services seulement) ; résumé de site et Excel lisent les colonnes, pas le JSON.
+  - Taux de résolution = services Terminés / services, brouillons et projets exclus.
 - **Média** : `TechnicianSignature` (Base64), `ClientSignature` (Base64), `Photos` (collection)
 
 ---

@@ -92,11 +92,11 @@ class DashboardKpis extends ConsumerWidget {
                     trendValue: stats.interventionsTrend,
                   ),
                   KpiCard(
-                    title: 'Résolues',
+                    title: 'Terminées',
                     value: stats.totalResolu.toString(),
                     icon: Icons.check_circle,
                     iconColor: const Color(0xFF10B981),
-                    subtitle: 'CRI résolus',
+                    subtitle: 'Services terminés',
                     trendValue: stats.resoluTrend,
                   ),
                   KpiCard(

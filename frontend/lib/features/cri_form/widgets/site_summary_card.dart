@@ -359,20 +359,20 @@ class SiteSummaryCard extends StatelessWidget {
     );
   }
 
+  /// Libellés de l'API (CRI papier) : « Terminée », « À suivre (motif) »,
+  /// « Terminé », « En cours » ; et ceux d'une API pas encore mise à jour.
   Color _getStatusColor(String status) {
-    switch (status.toLowerCase()) {
-      case 'résolu':
-      case 'resolu':
-        return AppTheme.success;
-      case 'partiel':
-      case 'partiellementresolu':
-        return AppTheme.warning;
-      case 'non résolu':
-      case 'nonresolu':
-        return AppTheme.error;
-      default:
-        return AppTheme.textTertiary;
+    final s = status.toLowerCase();
+    if (s == 'terminée' || s == 'terminé' || s == 'résolu') {
+      return AppTheme.success;
     }
+    if (s.startsWith('à suivre (escalade') || s.startsWith('non résolu')) {
+      return AppTheme.error;
+    }
+    if (s.startsWith('à suivre') || s == 'en cours' || s == 'partiel') {
+      return AppTheme.warning;
+    }
+    return AppTheme.textTertiary;
   }
 
   Color _getTrendColor(String trend) {
