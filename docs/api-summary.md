@@ -101,6 +101,7 @@ duration?, status, data?, technicianSignature?, clientSignature?
 { "clientSignature": "base64_string_or_MANUAL_VALIDATION" }
 ```
 > Valeur spéciale : `"MANUAL_VALIDATION"` → valide sans signature numérique.
+> `POST` / `PUT` avec `clientSignature` vide ne l'effacent pas (seul ce PATCH la retire) ; une vraie signature la remplace.
 
 ---
 

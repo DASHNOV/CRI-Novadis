@@ -18,6 +18,12 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-02] « Valider manuellement » (En attente → Signé) qui ne tient pas : le CRI repasse « En attente »
+- **Symptôme** : remonté par un technicien ; la bascule manuelle d'un CRI « En attente » vers « Signé » ne fonctionne pas, le CRI revient « En attente ».
+- **Cause** : `PATCH /cri/{id}/signature` écrit `MANUAL_VALIDATION` dans la **colonne** `ClientSignature` seulement ; le JSON `data` de l'app garde `clientSignature: null`. Tout réenregistrement complet (`POST /CRI` même id ou `PUT`) recopiait `src.ClientSignature` (`ApplyTo`) → validation effacée. Déclencheurs : formulaire rouvert (le contrôleur charge le CRI depuis `data`), CRI resté « pending » sur l'appareil (photo en échec…) rejoué par `SyncService` à chaque ouverture de liste / toutes les 2 min.
+- **Correctif** : `CRIController.MergeClientSignature` — une signature vide envoyée ne remplace pas `MANUAL_VALIDATION` ; une vraie signature la remplace ; seul le PATCH la retire. Tests : `CRIControllerTests.ManualValidation_*`.
+- **Prévention** : une valeur posée par un endpoint dédié (PATCH) hors du JSON `data` doit être protégée dans `ApplyTo`, sinon le prochain enregistrement complet l'écrase.
+
 ## [2026-12-02] Vue Globale : durée moyenne 12 h 16 ; CRI de nuit à durée négative (correctif `0b6db71` reporté sur main)
 - **Symptôme** :
   - Vue Globale : durée moyenne 12 h 16 (base de production non consultée).
