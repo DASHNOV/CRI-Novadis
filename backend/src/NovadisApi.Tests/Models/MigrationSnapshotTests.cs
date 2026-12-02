@@ -16,8 +16,12 @@ public class MigrationSnapshotTests
     [Fact]
     public void CompiledModel_MatchesMigrationSnapshot()
     {
-        // Même bascule que Program.cs : sans elle, les colonnes de dates diffèrent.
-        AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+        // Même bascule que Program.cs : sans elle, les colonnes de dates diffèrent. Elle est
+        // posée par TestAssemblyInitializer, avant tout test : la poser ici arriverait trop
+        // tard si un test parallèle avait déjà chargé Npgsql, qui la lit une seule fois.
+        AppContext.TryGetSwitch("Npgsql.EnableLegacyTimestampBehavior", out var legacyTimestamps)
+            .Should().BeTrue("TestAssemblyInitializer doit poser le commutateur");
+        legacyTimestamps.Should().BeTrue();
 
         // Aucune connexion ouverte : la comparaison porte sur le modèle et le snapshot.
         var options = new DbContextOptionsBuilder<NovadisDbContext>()

@@ -18,6 +18,12 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-02] `MigrationSnapshotTests` rouge au hasard (~1 fois sur 5), y compris sur main intact
+- **Symptôme** : `CompiledModel_MatchesMigrationSnapshot` échoue (`HasPendingModelChanges()` vrai) sur une partie des `dotnet test -c Release`, sans modification du modèle. 4 échecs sur 15 exécutions observés sur main, machine chargée ; 0 sur 45 machine au repos : course dépendante de l'ordonnancement.
+- **Cause** : Npgsql lit `Npgsql.EnableLegacyTimestampBehavior` **une seule fois, dans un champ statique**, au premier usage dans le processus. Le test posait le commutateur lui-même, mais xUnit exécute les classes en parallèle : quand `StatsSqlTranslationTests` (vrai fournisseur Npgsql) chargeait Npgsql d'abord, la valeur `false` était figée → colonnes `timestamp with time zone` au lieu de `timestamp` → écart avec le snapshot (généré avec le commutateur actif, comme `Program.cs`). Prouvé par un test forçant l'ordre (requête Npgsql, puis commutateur, puis comparaison) : échec systématique, même avec un fournisseur de services EF neuf (`EnableServiceProviderCaching(false)`) → c'est bien l'état statique Npgsql, pas le cache EF.
+- **Correctif** : `NovadisApi.Tests/TestAssemblyInitializer.cs` — `[ModuleInitializer]` qui pose le commutateur avant tout test. `MigrationSnapshotTests` ne le pose plus : il **vérifie** qu'il est actif (échoue si l'initialiseur disparaît). Effet de bord voulu : `StatsSqlTranslationTests` traduit désormais le SQL avec le même comportement de dates que la production.
+- **Prévention** : un `AppContext.SetSwitch` lu par une bibliothèque (Npgsql, etc.) ne se pose jamais dans un test : uniquement dans l'initialiseur de module du projet de tests, miroir de `Program.cs`. Tout nouveau commutateur ajouté dans `Program.cs` doit y être reporté.
+
 ## [2026-12-01] Web : déploiement Vercel réussi, domaine resté sur l'ancienne version
 - **Symptôme** : `Deploy to Vercel` en succès (09/11, puis 01/12), mais `www.cri-novadis.tech` servait toujours le build du 25/09 ; les en-têtes de sécurité du 09/11 n'étaient pas en ligne.
 - **Cause** : projet Vercel `cri-novadis` avec `autoAssignCustomDomains = false` : un déploiement de production n'est attaché au domaine qu'après promotion.
