@@ -18,6 +18,12 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-01] Web : déploiement Vercel réussi, domaine resté sur l'ancienne version
+- **Symptôme** : `Deploy to Vercel` en succès (09/11, puis 01/12), mais `www.cri-novadis.tech` servait toujours le build du 25/09 ; les en-têtes de sécurité du 09/11 n'étaient pas en ligne.
+- **Cause** : projet Vercel `cri-novadis` avec `autoAssignCustomDomains = false` : un déploiement de production n'est attaché au domaine qu'après promotion.
+- **Correctif** : promotion manuelle du déploiement du 01/12 (`vercel promote`) ; procédure dans `deployment.md` § Web : promouvoir le déploiement.
+- **Prévention** : après tout déploiement web, comparer l'ETag de `main.dart.js` sur le domaine ; un run vert ne prouve pas la mise en ligne.
+
 ## [2026-11-30] Résultat d'un CRI non saisissable depuis le 27/04 : tout service « Non résolu », statistiques fausses
 - **Symptôme** : Vue Globale à 0 résolue, « services non résolus depuis plus de 14 jours » presque tous ; case « Terminée » grisée, projet toujours « En cours ». PDF : « Terminée » déduite (ni À suivre, ni devis, ni facturable), donc fausse sur un CRI terminé avec devis ou facturable. Taux Excel divisé par projets et brouillons.
 - **Cause** : commit `78cf408` (27/04/2026) a retiré les onglets Résultat / Suivi sans reporter le champ ; `CriServiceModel.empty` posait `nonResolu`.

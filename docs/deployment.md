@@ -66,7 +66,7 @@ règle de routage vit chez Cloudflare. Détail, réinstallation et vérification
 
 | Quoi | Déclencheur | Garde-fous |
 |---|---|---|
-| Web (Vercel) | push sur `main` touchant `frontend/**` | tests bloquants |
+| Web (Vercel) | push sur `main` touchant `frontend/**`, puis **promotion manuelle** (ci-dessous) | tests bloquants |
 | API | push sur `main` touchant `backend/**`, `docker-compose.yml`, `scripts/deploy-remote.sh` ; ou *Run workflow* manuel | tests bloquants, dump pré-déploiement, attente de `/ready`, retour arrière automatique |
 
 Flux : `fix/…` ou `feat/…` → `dev` (tests) → `main`, **une étape à la fois**, en laissant
@@ -76,6 +76,22 @@ Déroulé côté serveur (`scripts/deploy-remote.sh`) : image en service mémori
 `backups/db_predeploy_<date>_<sha7>.sql.gz` → chargement de `cri-novadis-api:<sha>` →
 redémarrage → attente de `/api/health/ready` (150 s) → en cas d'échec, retour sur l'image
 précédente et workflow **en échec**. Les 5 dernières images taguées sont conservées.
+
+### Web : promouvoir le déploiement (à chaque mise en production)
+
+Le projet Vercel `cri-novadis` (équipe `remys-projects-2c9c1c62`) a l'attribution
+automatique des domaines **désactivée** (`autoAssignCustomDomains = false`) : le run
+`Deploy to Vercel` réussit, mais `cri-novadis.tech` et `www.cri-novadis.tech` restent
+sur la version précédente tant qu'on ne promeut pas.
+
+1. Relever l'URL `https://cri-novadis-<id>-remys-projects-2c9c1c62.vercel.app` dans le
+   journal du run (étape *Deploy to Vercel*, ligne « Production »), l'ouvrir et vérifier.
+2. `vercel promote <url> --scope remys-projects-2c9c1c62 --yes`
+3. Vérifier que l'ETag de `https://www.cri-novadis.tech/main.dart.js` a changé (le
+   `Last-Modified` est une date de cache, pas de build).
+
+Retour arrière : promouvoir le déploiement précédent (`vercel ls cri-novadis --prod`).
+`cri-novadis.vercel.app` n'appartient pas à ce projet : ne pas s'en servir pour vérifier.
 
 ### Carte des sites (une fois, après le déploiement de la phase 5 du dashboard)
 
