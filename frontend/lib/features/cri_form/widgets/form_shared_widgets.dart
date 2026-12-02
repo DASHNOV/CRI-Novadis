@@ -177,6 +177,49 @@ class CriFormLoadingScaffold extends StatelessWidget {
   }
 }
 
+/// Écran affiché quand le CRI à modifier n'a pas pu être chargé : aucun
+/// formulaire, pour ne rien enregistrer sur un autre CRI.
+class CriFormErrorScaffold extends StatelessWidget {
+  final String title;
+  final String message;
+
+  const CriFormErrorScaffold({
+    super.key,
+    required this.title,
+    required this.message,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: AppTheme.surface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.error_outline, color: AppTheme.error, size: 40),
+              const SizedBox(height: 12),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppTheme.textPrimary, fontSize: 15),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Responsive row that switches between Row (wide) and Column (narrow) layout.
 /// Used for form fields that should be side-by-side on wide screens.
 class ResponsiveFormRow extends StatelessWidget {

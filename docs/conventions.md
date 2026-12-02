@@ -46,6 +46,7 @@ features/[nom]/
 ```
 
 - **State** : Riverpod — `StateNotifierProvider` + classe `[Feature]State` immutable avec `copyWith()`
+- **Formulaires** : un fournisseur d'état survit à la page → la page l'initialise (post-frame) et n'affiche son `FormBuilder` qu'ensuite (`_ready`) ; `initialValue` n'est lu qu'une fois
 - **Navigation** : GoRouter — routes déclarées dans `AppRouter` avec constantes statiques
 - **Réseau** : Dio singleton via `dioProvider` — intercepteur JWT + auto-refresh
 - **Offline** : Drift (SQLite) — tables dans `data/local/`
@@ -74,6 +75,15 @@ Controllers/ → Services (interface + impl) → NovadisDbContext → PostgreSQL
 - **Nouvel endpoint de stats** : `[FromQuery] StatsQuery` → `TryToFilter` (400 si incohérent) ; version personnelle dans `PersonalDashboardController` en forçant `TechnicianId` ; ajout d'un cas dans `StatsSqlTranslationTests` (la base InMemory ne vérifie pas la traduction SQL).
 - **Frontend** : providers `family` sur `StatsQuery` ; périmètre choisi par `dashboardIsGlobalProvider` (capacité `GlobalStats`) ; erreurs via `DashboardErrorView` (« Réessayer » = `ref.invalidate` du seul provider en échec).
 - **Pas de valeur inventée** : une mesure indisponible vaut `null` et s'affiche « — ».
+- **Durée moyenne** : `DureeMinutes > 0`, brouillons exclus, Service + Projet. Temps écoulé début → fin : une intervention sur plusieurs jours compte ses nuits (question métier ouverte, cf. `resolved-issues.md` 2026-12-02). Contrôle : `backend/sql/2026-12-02_cri_durees_controle.sql`.
+
+### Horaires d'un CRI
+
+- **Une seule règle de durée** : `intervalMinutes` (`frontend/lib/data/models/intervention_schedule.dart`) = (date de fin, sinon date d'intervention) + heure fin − (date d'intervention + heure début), à la minute. API : `CRIController.ComputeDurationMinutes`, même règle (Projet ; Service = `interventionDurationMinutes` envoyé par l'app). Jamais une heure de fin sans sa date.
+- Nouveau CRI : fin = début + 1 h ; `endDate` posé si elle tombe le lendemain (CRI ouvert après 23 h → « plusieurs jours » coché d'office).
+- « Heure fin » refusée si durée ≤ 0 (`endNotAfterStartError`, bloque « Suivant » et l'envoi ; brouillons non bloqués). Le validateur lit la valeur du champ, la date / l'heure de début dans le contrôleur.
+- Affichage : `formatInterventionDuration` (signe conservé, jamais `%` sur une durée signée).
+- Tests d'horaires : `now` injecté (`Cri*Model.empty(now: …)`), heures saisies dans les champs (`test/widgets/cri_horaires_form_test.dart`), jamais l'horloge réelle.
 
 ---
 

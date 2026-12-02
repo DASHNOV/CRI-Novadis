@@ -18,6 +18,45 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-02] Vue Globale : durée moyenne 12 h 16 ; CRI de nuit à durée négative (correctif `0b6db71` reporté sur main)
+- **Symptôme** :
+  - Vue Globale : durée moyenne 12 h 16 (base de production non consultée).
+  - Sur main (production) : nouveau CRI ouvert entre 23 h et minuit → fin par défaut 00 h **du même jour** → −1380 min envoyées ; saisie de nuit 22 h → 02 h sans « plusieurs jours » → −1200 min, aucune erreur ; écran « 1h00 » / « 4h00 » (`%` Dart replie le négatif sur 24 h). API, CRI Projet : `DureeMinutes` = `HeureFin − HeureDebut`, `endDate` ignorée.
+  - Correctif écrit le 2026-11-09 dans la refonte (`0b6db71`, branche locale `fix/cri-fin-minuit`), jamais livré sur main.
+- **Cause de la moyenne (analyse du code)** :
+  - Moyenne = `AVG(DureeMinutes)` des CRI non brouillons avec `DureeMinutes > 0`, Service + Projet (`GlobalStatsService`, idem `PersonalStatsController`, `SiteSummaryService`) → les durées négatives sont **ignorées**, elles n'élèvent pas la moyenne.
+  - `DureeMinutes` = temps écoulé début → fin : un service sur plusieurs jours compte ses nuits (9 h J → 17 h J+2 = 3360 min = 56 h). Quelques CRI suffisent (1 CRI de 56 h + 9 de 2 h → moyenne 7 h 24).
+  - Projet sur main : `endDate` ignorée → un projet sur plusieurs jours vaut ses seules heures (9 h → 17 h J+2 = 480 au lieu de 3360). Avec le correctif, ces projets **augmentent** la moyenne, à leur prochain enregistrement (pas de recalcul en base).
+- **Correctif** (report manuel de `0b6db71` depuis origin/main, branche `fix/cri-fin-minuit-main`) :
+  - Repris tel quel : `lib/data/models/intervention_schedule.dart` (`defaultEndDate`, `intervalMinutes`, `endNotAfterStartError`, `formatInterventionDuration`), `Cri*Model.empty(now:)` + `endDate` par défaut, validateur « Heure fin » des deux formulaires (bloque « Suivant » et l'envoi), `CRIController.ComputeDurationMinutes` (Projet, date de fin comprise), tests `intervention_schedule_test.dart` et `CRIControllerTests.CreateCRI_Projet_DurationUsesEndDate`.
+  - Adapté à main : `CriServiceModel.empty` garde « Terminée » par défaut (CRI papier, 2026-11-30) ; validateur posé dans la mise en page des formulaires de main.
+  - Non repris (propre à la refonte) : `form_payload_parity_test.dart` et ses goldens, entrées de docs du lot 4. Remplacé par `test/widgets/cri_horaires_form_test.dart` (22 h → 02 h refusé puis accepté avec J+1, 9 h → 17 h accepté, fin = début refusé ; Service et Projet).
+  - Contrôle : `backend/sql/2026-12-02_cri_durees_controle.sql` (lecture seule, `BEGIN READ ONLY` … `ROLLBACK`, sans nom de client ni de technicien) : répartition des durées, moyenne affichée / sans > 24 h / médiane, liste des durées ≤ 0 et > 24 h, projets dont la durée changera. Vérifié sur un Postgres 16 jetable avec données fictives ; **non exécuté sur la production**.
+- **Question métier ouverte (non tranchée)** : la « durée » d'un CRI est-elle le **temps écoulé** (début → fin, nuits comprises : règle actuelle de l'app, de l'API et du correctif) ou les **heures travaillées** ?
+  - Temps écoulé : moyenne = durée d'immobilisation ; une intervention sur plusieurs jours la tire vers le haut ; aucune saisie en plus.
+  - Heures travaillées : non déductible de début / fin dès qu'il y a plusieurs jours → saisie à ajouter (total déclaré ou heures par jour) ; touche formulaires, PDF, export Excel (totaux), stats, fiche site.
+  - Pistes d'affichage sans changer la donnée : médiane, moyenne hors > 24 h, durée « par jour ». À arbitrer après lecture du résultat de la requête de contrôle.
+- **Risques résiduels** : CRI déjà en base à durée négative ou Projet sans date de fin non corrigés (réenregistrement nécessaire ; un CRI soumis à durée négative ne peut plus être réenregistré sans corriger ses heures, voulu). Totaux de l'export Excel : négatifs encore additionnés (`XlsxExportService`, `Sum(DureeMinutes ?? 0)`).
+- **Prévention** : toute durée de CRI passe par `intervalMinutes` (front) / `ComputeDurationMinutes` (API) ; jamais d'heure de fin sans sa date. Valeur par défaut dérivée de l'horloge : tester aux bords (23 h, minuit, 31/12) avec un `now` injecté. Correctif écrit dans la refonte et nécessaire en production : le reporter sur main (vérifier `git branch -r --contains <sha>`).
+
+## [2026-12-02] Nouveau CRI : champs du CRI précédent affichés, CRI soumis sans client
+- **Symptôme** : ouvrir un CRI, quitter, « Nouveau CRI Service/Projet » → « Nom du client », contact, téléphone, e-mail, ticket, dates, description… du CRI précédent affichés, alors que `currentCri` est vide (nouvel id). Idem à l'édition : CRI chargé en moins d'une image → champs vides ou du CRI précédent.
+- **Conséquence réelle** :
+  - Validation FormBuilder passée sur les valeurs affichées (« Nom requis » satisfait), mais `submit()` envoie le modèle : CRI enregistré **sans nom de client** ni contact (l'API accepte `ClientName` vide), dates/heures = maintenant et non celles affichées. Pas d'écrasement du CRI précédent (id neuf).
+  - Écrasement possible, lui : `loadCri` en échec (CRI introuvable, hors ligne) gardait le CRI précédent dans l'état → formulaire « Modifier » de **l'autre** CRI, enregistré sous son id.
+- **Cause** : `criServiceFormProvider` / `criProjetFormProvider` survivent aux pages (jamais réinitialisés), et `_initForm` ne peut tourner qu'après la première image (Riverpod interdit de modifier un fournisseur pendant le build). La première image construisait le `FormBuilder` sur l'état précédent ; un champ FormBuilder ne relit jamais `initialValue` ensuite. `loadCri` non attendu → contrôleurs adresse/ville remplis avant le chargement.
+- **Correctif** :
+  - Pages (`cri_service_form_page.dart`, `cri_projet_form_page.dart`) : `_ready` — écran de chargement tant que la page n'a pas initialisé le fournisseur ; `_initForm` attend `loadCri`, puis remplit les contrôleurs. `currentCri` nul après chargement → `CriFormErrorScaffold` (aucun formulaire).
+  - Contrôleurs : `loadCri` repart d'un état neuf (`const Cri…FormState(isLoading: true)`), plus de CRI précédent en cas d'échec.
+  - Test : `test/widgets/cri_form_reinit_test.dart` (relecture d'un CRI, nouveau CRI après un autre, CRI introuvable après un autre — Service et Projet).
+- **Prévention** : un `FormBuilder` ne se construit que sur l'état que **cette** page a initialisé. Fournisseur d'état partagé entre pages = le réinitialiser avant d'afficher, jamais compter sur `initialValue` pour suivre l'état. Les `key`/`name` propres au CRI (`followUpComments-${cri.id}`, entrée du 30/11) deviennent redondants.
+
+## [2026-12-02] `MigrationSnapshotTests` rouge au hasard (~1 fois sur 5), y compris sur main intact
+- **Symptôme** : `CompiledModel_MatchesMigrationSnapshot` échoue (`HasPendingModelChanges()` vrai) sur une partie des `dotnet test -c Release`, sans modification du modèle. 4 échecs sur 15 exécutions observés sur main, machine chargée ; 0 sur 45 machine au repos : course dépendante de l'ordonnancement.
+- **Cause** : Npgsql lit `Npgsql.EnableLegacyTimestampBehavior` **une seule fois, dans un champ statique**, au premier usage dans le processus. Le test posait le commutateur lui-même, mais xUnit exécute les classes en parallèle : quand `StatsSqlTranslationTests` (vrai fournisseur Npgsql) chargeait Npgsql d'abord, la valeur `false` était figée → colonnes `timestamp with time zone` au lieu de `timestamp` → écart avec le snapshot (généré avec le commutateur actif, comme `Program.cs`). Prouvé par un test forçant l'ordre (requête Npgsql, puis commutateur, puis comparaison) : échec systématique, même avec un fournisseur de services EF neuf (`EnableServiceProviderCaching(false)`) → c'est bien l'état statique Npgsql, pas le cache EF.
+- **Correctif** : `NovadisApi.Tests/TestAssemblyInitializer.cs` — `[ModuleInitializer]` qui pose le commutateur avant tout test. `MigrationSnapshotTests` ne le pose plus : il **vérifie** qu'il est actif (échoue si l'initialiseur disparaît). Effet de bord voulu : `StatsSqlTranslationTests` traduit désormais le SQL avec le même comportement de dates que la production.
+- **Prévention** : un `AppContext.SetSwitch` lu par une bibliothèque (Npgsql, etc.) ne se pose jamais dans un test : uniquement dans l'initialiseur de module du projet de tests, miroir de `Program.cs`. Tout nouveau commutateur ajouté dans `Program.cs` doit y être reporté.
+
 ## [2026-12-01] Web : déploiement Vercel réussi, domaine resté sur l'ancienne version
 - **Symptôme** : `Deploy to Vercel` en succès (09/11, puis 01/12), mais `www.cri-novadis.tech` servait toujours le build du 25/09 ; les en-têtes de sécurité du 09/11 n'étaient pas en ligne.
 - **Cause** : projet Vercel `cri-novadis` avec `autoAssignCustomDomains = false` : un déploiement de production n'est attaché au domaine qu'après promotion.
@@ -34,7 +73,7 @@
 - **Pièges rencontrés** :
   - Script rejoué : « aSuivre » sans la case relu Terminée → le script et l'API alignent la case sur le statut (les CRI concernés s'ajoutent aux récurrences).
   - « Reste à faire » long : chassait les signatures de la page unique du PDF → 300 caractères à la saisie, 3 lignes dans le PDF.
-  - Nouveau CRI ouvert après un autre : l'état précédent est encore là à la première image → `key` et `name` propres au CRI pour les nouveaux champs. **Reste ouvert** pour les champs existants (ex. « Nom du client » du CRI précédent affiché, modèle vide).
+  - Nouveau CRI ouvert après un autre : l'état précédent est encore là à la première image → `key` et `name` propres au CRI pour les nouveaux champs. Cause racine corrigée le 02/12/2026 (entrée ci-dessus).
 - **Limites** : un motif est perdu (pas l'état) si un ancien APK réenregistre le CRI ; l'étape 2 ne modifie pas le JSON `Data` (une décision de relecture ne tient qu'après réenregistrement dans l'app).
 - **Prévention** : retirer une étape de formulaire = vérifier que chaque champ lu par les stats reste saisissable (`cri_etat_form_test.dart`). Un statut nouveau passe par `CriStatuses` (API) et les enums Drift (app), jamais une chaîne en dur. Un script de données se teste rejoué deux fois.
 

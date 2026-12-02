@@ -15,6 +15,7 @@ import 'package:novadis_cri/features/cri_form/widgets/signature_pad.dart';
 import 'package:novadis_cri/features/cri_form/widgets/technician_field.dart';
 import 'package:novadis_cri/services/user_api_service.dart';
 import 'package:novadis_cri/data/repositories/cri_remote_repository.dart';
+import 'package:novadis_cri/data/models/intervention_schedule.dart';
 import 'package:novadis_cri/data/models/site_model.dart';
 import 'package:novadis_cri/features/cri_form/widgets/site_selector.dart';
 import 'package:novadis_cri/core/widgets/content_container.dart';
@@ -37,6 +38,12 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
   final bool _autoSaveEnabled = true;
   bool _isMultiDay = false;
   bool _isMultiDayInitialized = false;
+
+  /// Faux tant que cette page n'a pas initialisé le fournisseur : jusque-là
+  /// il contient encore le CRI ouvert précédemment (il survit aux pages), et
+  /// des champs FormBuilder construits dessus garderaient ses valeurs comme
+  /// `initialValue` alors que le CRI courant est vide.
+  bool _ready = false;
 
   // Controllers pour auto-complétion des champs à la sélection d'un site
   final _addressController = TextEditingController();
@@ -61,17 +68,18 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
     });
   }
 
-  void _initForm() {
+  Future<void> _initForm() async {
     final technicianName = ref.read(currentTechnicianNameProvider);
     final controller = ref.read(criProjetFormProvider.notifier);
 
     if (widget.criId != null) {
-      controller.loadCri(widget.criId!);
+      await controller.loadCri(widget.criId!);
     } else {
       controller.initNewForm(technicianName: technicianName);
     }
+    if (!mounted) return;
 
-    // Initialiser les controllers avec les valeurs existantes
+    // Initialiser les controllers avec les valeurs du CRI chargé
     final cri = ref.read(criProjetFormProvider).currentCri;
     if (cri != null) {
       _addressController.text = cri.address ?? '';
@@ -79,6 +87,7 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
       _codePostalController.text = cri.codePostal ?? '';
       _paysController.text = cri.pays ?? '';
     }
+    setState(() => _ready = true);
   }
 
   /// Appelé quand un site est sélectionné depuis le dropdown.
@@ -279,8 +288,14 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
     final state = ref.watch(criProjetFormProvider);
     final theme = Theme.of(context);
 
-    if (state.isLoading) {
+    if (!_ready || state.isLoading) {
       return const CriFormLoadingScaffold(title: 'CRI Projet');
+    }
+    if (state.currentCri == null) {
+      return CriFormErrorScaffold(
+        title: 'CRI Projet',
+        message: state.errorMessage ?? 'CRI introuvable',
+      );
     }
 
     return Scaffold(
@@ -466,9 +481,19 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
                       ),
                       inputType: InputType.time,
                       format: DateFormat('HH:mm'),
-                      validator: FormBuilderValidators.required(
-                        errorText: 'Requise',
-                      ),
+                      // Fin après le début (bloque « Suivant » et l'envoi) :
+                      // une durée nulle ou négative n'est jamais envoyée.
+                      validator: (value) {
+                        if (value == null) return 'Requise';
+                        final cri = ref.read(criProjetFormProvider).currentCri;
+                        if (cri == null) return null;
+                        return endNotAfterStartError(
+                          interventionDate: cri.interventionDate,
+                          startTime: cri.startTime,
+                          endTime: value,
+                          endDate: cri.endDate,
+                        );
+                      },
                       onChanged: (value) {
                         if (value != null) {
                           ref
