@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:novadis_cri/data/local/tables/cri_service_table.dart';
 import 'package:novadis_cri/data/local/app_database.dart';
 import 'package:drift/drift.dart';
+import 'package:novadis_cri/data/models/intervention_schedule.dart';
 
 /// Modèle de données pour un CRI Service
 class CriServiceModel {
@@ -141,37 +142,12 @@ class CriServiceModel {
     DateTime endTime, [
     DateTime? endDate,
   ]) {
-    final start = DateTime(
-      interventionDate.year,
-      interventionDate.month,
-      interventionDate.day,
-      startTime.hour,
-      startTime.minute,
-    );
-    final effectiveEndDate = endDate ?? interventionDate;
-    final end = DateTime(
-      effectiveEndDate.year,
-      effectiveEndDate.month,
-      effectiveEndDate.day,
-      endTime.hour,
-      endTime.minute,
-    );
-    return end.difference(start).inMinutes;
+    return intervalMinutes(interventionDate, startTime, endTime, endDate);
   }
 
   /// Formate la durée en jours, heures et minutes
   String get formattedDuration {
-    final totalMinutes = interventionDurationMinutes;
-    final days = totalMinutes ~/ (60 * 24);
-    final hours = (totalMinutes % (60 * 24)) ~/ 60;
-    final minutes = totalMinutes % 60;
-    if (days > 0) {
-      return '${days}j ${hours}h${minutes.toString().padLeft(2, '0')}';
-    }
-    if (hours > 0) {
-      return '${hours}h${minutes.toString().padLeft(2, '0')}';
-    }
-    return '${minutes}min';
+    return formatInterventionDuration(interventionDurationMinutes);
   }
 
   /// Nom du premier technicien (rétrocompatibilité avec le dashboard/export)
@@ -534,24 +510,28 @@ class CriServiceModel {
     );
   }
 
-  /// Crée un nouveau CRI vide avec valeurs par défaut
+  /// Crée un nouveau CRI vide avec valeurs par défaut ([now] : tests).
   factory CriServiceModel.empty({
     required String id,
     required String technicianName,
+    DateTime? now,
   }) {
-    final now = DateTime.now();
+    now ??= DateTime.now();
+    final end = now.add(defaultInterventionLength);
+    final endDate = defaultEndDate(now, end);
     return CriServiceModel(
       id: id,
       interventionDate: now,
       startTime: now,
-      endTime: now.add(const Duration(hours: 1)),
+      endTime: end,
+      endDate: endDate,
       ticketNumber: '',
       clientName: '',
       site: '',
       requestType: ServiceRequestType.depannage,
       requestDescription: '',
       actionsPerformed: '',
-      interventionDurationMinutes: 60,
+      interventionDurationMinutes: calculateDuration(now, now, end, endDate),
       // Terminée par défaut, comme le CRI papier : le technicien choisit
       // « À suivre » si l'intervention n'est pas finie.
       resolutionStatus: ResolutionStatus.resolu,

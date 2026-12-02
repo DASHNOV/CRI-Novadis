@@ -214,4 +214,41 @@ public class CRIControllerTests : IClassFixture<NovadisWebApplicationFactory>
           .ToList();
       clientNames.Should().NotContain("CRI B1");
   }
+
+  // ─── Test 8 : durée d'un CRI Projet calculée avec la date de fin ──────────
+  // Le JSON Data d'un Projet n'a pas de durée : l'API la recalcule. Elle doit
+  // tenir compte de endDate (intervention de nuit), comme l'app.
+
+  [Theory]
+  [InlineData("2026-11-08T22:00:00.000", "2026-11-08T02:00:00.000", "2026-11-09T00:00:00.000", 240)] // nuit, J+1
+  [InlineData("2026-11-08T23:08:00.000", "2026-11-08T00:08:00.000", "2026-11-09T23:08:00.000", 60)]  // ouvert à 23 h 08
+  [InlineData("2026-11-08T09:00:00.000", "2026-11-08T17:30:00.000", null, 510)]                      // même jour
+  [InlineData("2026-11-08T09:00:00.000", "2026-11-08T17:00:00.000", "2026-11-10T00:00:00.000", 3360)] // J+2
+  public async Task CreateCRI_Projet_DurationUsesEndDate(string startTime, string endTime, string? endDate, int expectedMinutes)
+  {
+      var client = CreateAuthenticatedClient();
+      var data = JsonSerializer.Serialize(new
+      {
+          interventionDate = startTime,
+          startTime,
+          endTime,
+          endDate,
+          projectName = "Projet nuit",
+      });
+
+      var response = await client.PostAsJsonAsync("/api/cri", new
+      {
+          id = Guid.NewGuid(),
+          interventionType = "Project",
+          category = "Installation",
+          interventionDate = startTime,
+          clientName = "Client Projet",
+          status = "Draft",
+          data,
+      });
+
+      response.StatusCode.Should().Be(HttpStatusCode.Created);
+      var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+      json.GetProperty("data").GetProperty("dureeMinutes").GetInt32().Should().Be(expectedMinutes);
+  }
 }

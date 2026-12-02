@@ -598,14 +598,21 @@ namespace NovadisApi.Controllers
                         cri.HeureFin = dt.TimeOfDay;
                 }
 
-                // Durée : utiliser interventionDurationMinutes (Service) ou calculer depuis start/end (Projet)
+                // Durée : interventionDurationMinutes (Service), sinon calculée comme
+                // l'app (Projet) : date d'intervention + heure début → date de fin
+                // (ou date d'intervention) + heure fin. La date de fin compte : une
+                // intervention de nuit 22 h → 02 h (J+1) dure 240 min, pas −1200.
                 if (root.TryGetProperty("interventionDurationMinutes", out var durationProp) && durationProp.ValueKind == JsonValueKind.Number)
                 {
                     cri.DureeMinutes = durationProp.GetInt32();
                 }
                 else if (cri.HeureDebut.HasValue && cri.HeureFin.HasValue)
                 {
-                    cri.DureeMinutes = (int)(cri.HeureFin.Value - cri.HeureDebut.Value).TotalMinutes;
+                    cri.DureeMinutes = ComputeDurationMinutes(
+                        GetDateOrNull(root, "interventionDate"),
+                        GetDateOrNull(root, "endDate"),
+                        cri.HeureDebut.Value,
+                        cri.HeureFin.Value);
                 }
 
                 // Localisation client
@@ -651,6 +658,32 @@ namespace NovadisApi.Controllers
             {
                 _logger.LogWarning(ex, "Impossible de parser le champ Data du CRI {CriId}", cri.Id);
             }
+        }
+
+        /// <summary>
+        /// Durée en minutes, même règle que l'app (<c>CriServiceModel.calculateDuration</c>) :
+        /// jour de début + heure début → jour de fin (ou jour de début) + heure fin,
+        /// à la minute près. Sans date d'intervention, différence des seules heures.
+        /// </summary>
+        private static int ComputeDurationMinutes(DateTime? interventionDate, DateTime? endDate, TimeSpan heureDebut, TimeSpan heureFin)
+        {
+            static TimeSpan ToMinute(TimeSpan t) => new(t.Hours, t.Minutes, 0);
+
+            if (interventionDate is not { } startDay)
+                return (int)(ToMinute(heureFin) - ToMinute(heureDebut)).TotalMinutes;
+
+            var endDay = endDate ?? startDay;
+            var start = startDay.Date + ToMinute(heureDebut);
+            var end = endDay.Date + ToMinute(heureFin);
+            return (int)(end - start).TotalMinutes;
+        }
+
+        private static DateTime? GetDateOrNull(JsonElement root, string propertyName)
+        {
+            if (root.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
+                && DateTime.TryParse(prop.GetString(), out var dt))
+                return dt;
+            return null;
         }
 
         private static string? GetStringOrNull(JsonElement root, string propertyName)
