@@ -18,6 +18,27 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-02] Vue Globale : durée moyenne 12 h 16 ; CRI de nuit à durée négative (correctif `0b6db71` reporté sur main)
+- **Symptôme** :
+  - Vue Globale : durée moyenne 12 h 16 (base de production non consultée).
+  - Sur main (production) : nouveau CRI ouvert entre 23 h et minuit → fin par défaut 00 h **du même jour** → −1380 min envoyées ; saisie de nuit 22 h → 02 h sans « plusieurs jours » → −1200 min, aucune erreur ; écran « 1h00 » / « 4h00 » (`%` Dart replie le négatif sur 24 h). API, CRI Projet : `DureeMinutes` = `HeureFin − HeureDebut`, `endDate` ignorée.
+  - Correctif écrit le 2026-11-09 dans la refonte (`0b6db71`, branche locale `fix/cri-fin-minuit`), jamais livré sur main.
+- **Cause de la moyenne (analyse du code)** :
+  - Moyenne = `AVG(DureeMinutes)` des CRI non brouillons avec `DureeMinutes > 0`, Service + Projet (`GlobalStatsService`, idem `PersonalStatsController`, `SiteSummaryService`) → les durées négatives sont **ignorées**, elles n'élèvent pas la moyenne.
+  - `DureeMinutes` = temps écoulé début → fin : un service sur plusieurs jours compte ses nuits (9 h J → 17 h J+2 = 3360 min = 56 h). Quelques CRI suffisent (1 CRI de 56 h + 9 de 2 h → moyenne 7 h 24).
+  - Projet sur main : `endDate` ignorée → un projet sur plusieurs jours vaut ses seules heures (9 h → 17 h J+2 = 480 au lieu de 3360). Avec le correctif, ces projets **augmentent** la moyenne, à leur prochain enregistrement (pas de recalcul en base).
+- **Correctif** (report manuel de `0b6db71` depuis origin/main, branche `fix/cri-fin-minuit-main`) :
+  - Repris tel quel : `lib/data/models/intervention_schedule.dart` (`defaultEndDate`, `intervalMinutes`, `endNotAfterStartError`, `formatInterventionDuration`), `Cri*Model.empty(now:)` + `endDate` par défaut, validateur « Heure fin » des deux formulaires (bloque « Suivant » et l'envoi), `CRIController.ComputeDurationMinutes` (Projet, date de fin comprise), tests `intervention_schedule_test.dart` et `CRIControllerTests.CreateCRI_Projet_DurationUsesEndDate`.
+  - Adapté à main : `CriServiceModel.empty` garde « Terminée » par défaut (CRI papier, 2026-11-30) ; validateur posé dans la mise en page des formulaires de main.
+  - Non repris (propre à la refonte) : `form_payload_parity_test.dart` et ses goldens, entrées de docs du lot 4. Remplacé par `test/widgets/cri_horaires_form_test.dart` (22 h → 02 h refusé puis accepté avec J+1, 9 h → 17 h accepté, fin = début refusé ; Service et Projet).
+  - Contrôle : `backend/sql/2026-12-02_cri_durees_controle.sql` (lecture seule, `BEGIN READ ONLY` … `ROLLBACK`, sans nom de client ni de technicien) : répartition des durées, moyenne affichée / sans > 24 h / médiane, liste des durées ≤ 0 et > 24 h, projets dont la durée changera. Vérifié sur un Postgres 16 jetable avec données fictives ; **non exécuté sur la production**.
+- **Question métier ouverte (non tranchée)** : la « durée » d'un CRI est-elle le **temps écoulé** (début → fin, nuits comprises : règle actuelle de l'app, de l'API et du correctif) ou les **heures travaillées** ?
+  - Temps écoulé : moyenne = durée d'immobilisation ; une intervention sur plusieurs jours la tire vers le haut ; aucune saisie en plus.
+  - Heures travaillées : non déductible de début / fin dès qu'il y a plusieurs jours → saisie à ajouter (total déclaré ou heures par jour) ; touche formulaires, PDF, export Excel (totaux), stats, fiche site.
+  - Pistes d'affichage sans changer la donnée : médiane, moyenne hors > 24 h, durée « par jour ». À arbitrer après lecture du résultat de la requête de contrôle.
+- **Risques résiduels** : CRI déjà en base à durée négative ou Projet sans date de fin non corrigés (réenregistrement nécessaire ; un CRI soumis à durée négative ne peut plus être réenregistré sans corriger ses heures, voulu). Totaux de l'export Excel : négatifs encore additionnés (`XlsxExportService`, `Sum(DureeMinutes ?? 0)`).
+- **Prévention** : toute durée de CRI passe par `intervalMinutes` (front) / `ComputeDurationMinutes` (API) ; jamais d'heure de fin sans sa date. Valeur par défaut dérivée de l'horloge : tester aux bords (23 h, minuit, 31/12) avec un `now` injecté. Correctif écrit dans la refonte et nécessaire en production : le reporter sur main (vérifier `git branch -r --contains <sha>`).
+
 ## [2026-12-02] Nouveau CRI : champs du CRI précédent affichés, CRI soumis sans client
 - **Symptôme** : ouvrir un CRI, quitter, « Nouveau CRI Service/Projet » → « Nom du client », contact, téléphone, e-mail, ticket, dates, description… du CRI précédent affichés, alors que `currentCri` est vide (nouvel id). Idem à l'édition : CRI chargé en moins d'une image → champs vides ou du CRI précédent.
 - **Conséquence réelle** :

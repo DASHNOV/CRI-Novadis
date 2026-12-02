@@ -15,6 +15,7 @@ import 'package:novadis_cri/features/cri_form/widgets/signature_pad.dart';
 import 'package:novadis_cri/features/cri_form/widgets/technician_field.dart';
 import 'package:novadis_cri/services/user_api_service.dart';
 import 'package:novadis_cri/data/repositories/cri_remote_repository.dart';
+import 'package:novadis_cri/data/models/intervention_schedule.dart';
 import 'package:novadis_cri/data/models/site_model.dart';
 import 'package:novadis_cri/features/cri_form/widgets/site_selector.dart';
 import 'package:novadis_cri/core/widgets/content_container.dart';
@@ -480,9 +481,19 @@ class _CriProjetFormPageState extends ConsumerState<CriProjetFormPage> {
                       ),
                       inputType: InputType.time,
                       format: DateFormat('HH:mm'),
-                      validator: FormBuilderValidators.required(
-                        errorText: 'Requise',
-                      ),
+                      // Fin après le début (bloque « Suivant » et l'envoi) :
+                      // une durée nulle ou négative n'est jamais envoyée.
+                      validator: (value) {
+                        if (value == null) return 'Requise';
+                        final cri = ref.read(criProjetFormProvider).currentCri;
+                        if (cri == null) return null;
+                        return endNotAfterStartError(
+                          interventionDate: cri.interventionDate,
+                          startTime: cri.startTime,
+                          endTime: value,
+                          endDate: cri.endDate,
+                        );
+                      },
                       onChanged: (value) {
                         if (value != null) {
                           ref

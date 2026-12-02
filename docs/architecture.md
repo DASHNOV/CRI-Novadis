@@ -181,7 +181,7 @@ Désactivé en environnement `Test`.
 
 - **Identité** : `Id` (Guid PK), `TechnicianId` (FK), `InterventionType` (Project/Service)
 - **Statut** : `Status` (Draft → Submitted → Validated), `CreatedAt`, `UpdatedAt`, `SubmittedAt`
-- **Timing** : `InterventionDate`, `HeureDebut`, `HeureFin`, `DureeMinutes`
+- **Timing** : `InterventionDate`, `HeureDebut`, `HeureFin`, `DureeMinutes` (Service : `interventionDurationMinutes` du JSON ; Projet : recalculé par `ComputeDurationMinutes`, date de fin `endDate` comprise ; temps écoulé, nuits comprises)
 - **Client** : `ClientName`, `ClientSite`, `ClientContact`, `ClientEmail`, `Ville`, `CodePostal`
 - **Service** : `TicketNumber`, `ResolutionStatus` (`CriStatuses` : `resolu` = Terminée, sinon À suivre = `aSuivre` ou motif `pieceARemplacer` / `escaladeConstructeur` / `interventionAPlanifier` / `attenteClient`), `AdditionalInterventionRequired` (case « À suivre », fait foi, toujours cohérente avec le statut)
 - **Projet** : `ProjectName`, `ProjectNumber`, `ProjectPhase`, `ProjectStatus` (`enCours` / `termine`)

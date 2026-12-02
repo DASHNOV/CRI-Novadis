@@ -278,7 +278,7 @@ Visibilité : avec `DocumentsReadAll` (Admin, Supervisor), liste et `download` d
 | `status` | string | `"Draft"` / `"Submitted"` / `"Validated"` |
 | `interventionDate` | DateTime | Date de l'intervention |
 | `heureDebut` / `heureFin` | TimeSpan? | Horaires |
-| `dureeMinutes` | int? | Durée calculée |
+| `dureeMinutes` | int? | Durée en minutes, temps écoulé début → fin (date de fin comprise). Service : envoyée par l'app ; Projet : recalculée par l'API |
 | `clientName` | string | Nom du client |
 | `clientSite` | string? | Nom du site client |
 | `ville` / `codePostal` | string? | Localisation |

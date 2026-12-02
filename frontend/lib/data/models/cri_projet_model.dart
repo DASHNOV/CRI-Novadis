@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:novadis_cri/data/local/tables/cri_projet_table.dart';
 import 'package:novadis_cri/data/local/app_database.dart';
 import 'package:drift/drift.dart';
+import 'package:novadis_cri/data/models/intervention_schedule.dart';
 
 /// Modèle de données pour un CRI Projet
 class CriProjetModel {
@@ -134,22 +135,7 @@ class CriProjetModel {
 
   /// Calcule la durée en tenant compte d'une date de fin différente (multi-jours)
   int get durationMinutes {
-    final start = DateTime(
-      interventionDate.year,
-      interventionDate.month,
-      interventionDate.day,
-      startTime.hour,
-      startTime.minute,
-    );
-    final effectiveEndDate = endDate ?? interventionDate;
-    final end = DateTime(
-      effectiveEndDate.year,
-      effectiveEndDate.month,
-      effectiveEndDate.day,
-      endTime.hour,
-      endTime.minute,
-    );
-    return end.difference(start).inMinutes;
+    return intervalMinutes(interventionDate, startTime, endTime, endDate);
   }
 
   /// Alias pour durationMinutes
@@ -157,17 +143,7 @@ class CriProjetModel {
 
   /// Formate la durée en jours, heures et minutes
   String get formattedDuration {
-    final totalMinutes = durationMinutes;
-    final days = totalMinutes ~/ (60 * 24);
-    final hours = (totalMinutes % (60 * 24)) ~/ 60;
-    final minutes = totalMinutes % 60;
-    if (days > 0) {
-      return '${days}j ${hours}h${minutes.toString().padLeft(2, '0')}';
-    }
-    if (hours > 0) {
-      return '${hours}h${minutes.toString().padLeft(2, '0')}';
-    }
-    return '${minutes}min';
+    return formatInterventionDuration(durationMinutes);
   }
 
   /// Crée une copie avec des modifications
@@ -441,17 +417,20 @@ class CriProjetModel {
     );
   }
 
-  /// Crée un nouveau CRI vide avec valeurs par défaut
+  /// Crée un nouveau CRI vide avec valeurs par défaut ([now] : tests).
   factory CriProjetModel.empty({
     required String id,
     required String technicianName,
+    DateTime? now,
   }) {
-    final now = DateTime.now();
+    now ??= DateTime.now();
+    final end = now.add(defaultInterventionLength);
     return CriProjetModel(
       id: id,
       interventionDate: now,
       startTime: now,
-      endTime: now.add(const Duration(hours: 1)),
+      endTime: end,
+      endDate: defaultEndDate(now, end),
       clientName: '',
       site: '',
       projectName: '',
