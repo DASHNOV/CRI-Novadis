@@ -75,7 +75,9 @@ class CriProjetFormNotifier extends StateNotifier<CriProjetFormState> {
 
   /// Charge un CRI existant pour édition
   Future<void> loadCri(String id) async {
-    state = state.copyWith(isLoading: true);
+    // État neuf : en cas d'échec, ne pas laisser le CRI précédent en place
+    // (il serait affiché, puis enregistré sous son propre id).
+    state = const CriProjetFormState(isLoading: true);
 
     try {
       final dbCri = await _db.getCriProjetById(id);

@@ -18,6 +18,18 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-02] Nouveau CRI : champs du CRI précédent affichés, CRI soumis sans client
+- **Symptôme** : ouvrir un CRI, quitter, « Nouveau CRI Service/Projet » → « Nom du client », contact, téléphone, e-mail, ticket, dates, description… du CRI précédent affichés, alors que `currentCri` est vide (nouvel id). Idem à l'édition : CRI chargé en moins d'une image → champs vides ou du CRI précédent.
+- **Conséquence réelle** :
+  - Validation FormBuilder passée sur les valeurs affichées (« Nom requis » satisfait), mais `submit()` envoie le modèle : CRI enregistré **sans nom de client** ni contact (l'API accepte `ClientName` vide), dates/heures = maintenant et non celles affichées. Pas d'écrasement du CRI précédent (id neuf).
+  - Écrasement possible, lui : `loadCri` en échec (CRI introuvable, hors ligne) gardait le CRI précédent dans l'état → formulaire « Modifier » de **l'autre** CRI, enregistré sous son id.
+- **Cause** : `criServiceFormProvider` / `criProjetFormProvider` survivent aux pages (jamais réinitialisés), et `_initForm` ne peut tourner qu'après la première image (Riverpod interdit de modifier un fournisseur pendant le build). La première image construisait le `FormBuilder` sur l'état précédent ; un champ FormBuilder ne relit jamais `initialValue` ensuite. `loadCri` non attendu → contrôleurs adresse/ville remplis avant le chargement.
+- **Correctif** :
+  - Pages (`cri_service_form_page.dart`, `cri_projet_form_page.dart`) : `_ready` — écran de chargement tant que la page n'a pas initialisé le fournisseur ; `_initForm` attend `loadCri`, puis remplit les contrôleurs. `currentCri` nul après chargement → `CriFormErrorScaffold` (aucun formulaire).
+  - Contrôleurs : `loadCri` repart d'un état neuf (`const Cri…FormState(isLoading: true)`), plus de CRI précédent en cas d'échec.
+  - Test : `test/widgets/cri_form_reinit_test.dart` (relecture d'un CRI, nouveau CRI après un autre, CRI introuvable après un autre — Service et Projet).
+- **Prévention** : un `FormBuilder` ne se construit que sur l'état que **cette** page a initialisé. Fournisseur d'état partagé entre pages = le réinitialiser avant d'afficher, jamais compter sur `initialValue` pour suivre l'état. Les `key`/`name` propres au CRI (`followUpComments-${cri.id}`, entrée du 30/11) deviennent redondants.
+
 ## [2026-12-02] `MigrationSnapshotTests` rouge au hasard (~1 fois sur 5), y compris sur main intact
 - **Symptôme** : `CompiledModel_MatchesMigrationSnapshot` échoue (`HasPendingModelChanges()` vrai) sur une partie des `dotnet test -c Release`, sans modification du modèle. 4 échecs sur 15 exécutions observés sur main, machine chargée ; 0 sur 45 machine au repos : course dépendante de l'ordonnancement.
 - **Cause** : Npgsql lit `Npgsql.EnableLegacyTimestampBehavior` **une seule fois, dans un champ statique**, au premier usage dans le processus. Le test posait le commutateur lui-même, mais xUnit exécute les classes en parallèle : quand `StatsSqlTranslationTests` (vrai fournisseur Npgsql) chargeait Npgsql d'abord, la valeur `false` était figée → colonnes `timestamp with time zone` au lieu de `timestamp` → écart avec le snapshot (généré avec le commutateur actif, comme `Program.cs`). Prouvé par un test forçant l'ordre (requête Npgsql, puis commutateur, puis comparaison) : échec systématique, même avec un fournisseur de services EF neuf (`EnableServiceProviderCaching(false)`) → c'est bien l'état statique Npgsql, pas le cache EF.
@@ -40,7 +52,7 @@
 - **Pièges rencontrés** :
   - Script rejoué : « aSuivre » sans la case relu Terminée → le script et l'API alignent la case sur le statut (les CRI concernés s'ajoutent aux récurrences).
   - « Reste à faire » long : chassait les signatures de la page unique du PDF → 300 caractères à la saisie, 3 lignes dans le PDF.
-  - Nouveau CRI ouvert après un autre : l'état précédent est encore là à la première image → `key` et `name` propres au CRI pour les nouveaux champs. **Reste ouvert** pour les champs existants (ex. « Nom du client » du CRI précédent affiché, modèle vide).
+  - Nouveau CRI ouvert après un autre : l'état précédent est encore là à la première image → `key` et `name` propres au CRI pour les nouveaux champs. Cause racine corrigée le 02/12/2026 (entrée ci-dessus).
 - **Limites** : un motif est perdu (pas l'état) si un ancien APK réenregistre le CRI ; l'étape 2 ne modifie pas le JSON `Data` (une décision de relecture ne tient qu'après réenregistrement dans l'app).
 - **Prévention** : retirer une étape de formulaire = vérifier que chaque champ lu par les stats reste saisissable (`cri_etat_form_test.dart`). Un statut nouveau passe par `CriStatuses` (API) et les enums Drift (app), jamais une chaîne en dur. Un script de données se teste rejoué deux fois.
 

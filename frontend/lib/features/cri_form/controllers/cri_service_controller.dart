@@ -80,7 +80,9 @@ class CriServiceFormNotifier extends StateNotifier<CriServiceFormState> {
 
   /// Charge un CRI existant
   Future<void> loadCri(String id) async {
-    state = state.copyWith(isLoading: true);
+    // État neuf : en cas d'échec, ne pas laisser le CRI précédent en place
+    // (il serait affiché, puis enregistré sous son propre id).
+    state = const CriServiceFormState(isLoading: true);
     try {
       final dbCri = await _db.getCriServiceById(id);
       if (dbCri != null) {

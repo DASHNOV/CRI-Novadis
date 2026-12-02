@@ -39,6 +39,12 @@ class _CriServiceFormPageState extends ConsumerState<CriServiceFormPage> {
   bool _isMultiDay = false;
   bool _isMultiDayInitialized = false;
 
+  /// Faux tant que cette page n'a pas initialisé le fournisseur : jusque-là
+  /// il contient encore le CRI ouvert précédemment (il survit aux pages), et
+  /// des champs FormBuilder construits dessus garderaient ses valeurs comme
+  /// `initialValue` alors que le CRI courant est vide.
+  bool _ready = false;
+
 
 
   // Controllers pour auto-complétion des champs à la sélection d'un site
@@ -69,17 +75,18 @@ class _CriServiceFormPageState extends ConsumerState<CriServiceFormPage> {
     super.dispose();
   }
 
-  void _initForm() {
+  Future<void> _initForm() async {
     final technicianName = ref.read(currentTechnicianNameProvider);
     final controller = ref.read(criServiceFormProvider.notifier);
 
     if (widget.criId != null) {
-      controller.loadCri(widget.criId!);
+      await controller.loadCri(widget.criId!);
     } else {
       controller.initNewForm(technicianName: technicianName);
     }
+    if (!mounted) return;
 
-    // Initialiser les controllers avec les valeurs existantes
+    // Initialiser les controllers avec les valeurs du CRI chargé
     final cri = ref.read(criServiceFormProvider).currentCri;
     if (cri != null) {
       _addressController.text = cri.address ?? '';
@@ -87,6 +94,7 @@ class _CriServiceFormPageState extends ConsumerState<CriServiceFormPage> {
       _codePostalController.text = cri.codePostal ?? '';
       _paysController.text = cri.pays ?? '';
     }
+    setState(() => _ready = true);
   }
 
   /// Appelé quand un site est sélectionné depuis le dropdown.
@@ -323,8 +331,14 @@ class _CriServiceFormPageState extends ConsumerState<CriServiceFormPage> {
     final state = ref.watch(criServiceFormProvider);
     final theme = Theme.of(context);
 
-    if (state.isLoading) {
+    if (!_ready || state.isLoading) {
       return const CriFormLoadingScaffold(title: 'CRI Service');
+    }
+    if (state.currentCri == null) {
+      return CriFormErrorScaffold(
+        title: 'CRI Service',
+        message: state.errorMessage ?? 'CRI introuvable',
+      );
     }
 
     return Scaffold(

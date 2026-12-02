@@ -46,6 +46,7 @@ features/[nom]/
 ```
 
 - **State** : Riverpod — `StateNotifierProvider` + classe `[Feature]State` immutable avec `copyWith()`
+- **Formulaires** : un fournisseur d'état survit à la page → la page l'initialise (post-frame) et n'affiche son `FormBuilder` qu'ensuite (`_ready`) ; `initialValue` n'est lu qu'une fois
 - **Navigation** : GoRouter — routes déclarées dans `AppRouter` avec constantes statiques
 - **Réseau** : Dio singleton via `dioProvider` — intercepteur JWT + auto-refresh
 - **Offline** : Drift (SQLite) — tables dans `data/local/`
