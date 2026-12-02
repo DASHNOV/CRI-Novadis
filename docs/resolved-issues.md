@@ -18,6 +18,18 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-02] Nouveau CRI : champs du CRI précédent affichés, CRI soumis sans client
+- **Symptôme** : ouvrir un CRI, quitter, « Nouveau CRI Service/Projet » → « Nom du client », contact, téléphone, e-mail, ticket, dates, description… du CRI précédent affichés, alors que `currentCri` est vide (nouvel id). Idem à l'édition : CRI chargé en moins d'une image → champs vides ou du CRI précédent.
+- **Conséquence réelle** :
+  - Validation FormBuilder passée sur les valeurs affichées (« Nom requis » satisfait), mais `submit()` envoie le modèle : CRI enregistré **sans nom de client** ni contact (l'API accepte `ClientName` vide), dates/heures = maintenant et non celles affichées. Pas d'écrasement du CRI précédent (id neuf).
+  - Écrasement possible, lui : `loadCri` en échec (CRI introuvable, hors ligne) gardait le CRI précédent dans l'état → formulaire « Modifier » de **l'autre** CRI, enregistré sous son id.
+- **Cause** : `criServiceFormProvider` / `criProjetFormProvider` survivent aux pages (jamais réinitialisés), et `_initForm` ne peut tourner qu'après la première image (Riverpod interdit de modifier un fournisseur pendant le build). La première image construisait le `FormBuilder` sur l'état précédent ; un champ FormBuilder ne relit jamais `initialValue` ensuite. `loadCri` non attendu → contrôleurs adresse/ville remplis avant le chargement.
+- **Correctif** :
+  - Pages (`cri_service_form_page.dart`, `cri_projet_form_page.dart`) : `_ready` — écran de chargement tant que la page n'a pas initialisé le fournisseur ; `_initForm` attend `loadCri`, puis remplit les contrôleurs. `currentCri` nul après chargement → `CriFormErrorScaffold` (aucun formulaire).
+  - Contrôleurs : `loadCri` repart d'un état neuf (`const Cri…FormState(isLoading: true)`), plus de CRI précédent en cas d'échec.
+  - Test : `test/widgets/cri_form_reinit_test.dart` (relecture d'un CRI, nouveau CRI après un autre, CRI introuvable après un autre — Service et Projet).
+- **Prévention** : un `FormBuilder` ne se construit que sur l'état que **cette** page a initialisé. Fournisseur d'état partagé entre pages = le réinitialiser avant d'afficher, jamais compter sur `initialValue` pour suivre l'état. Les `key`/`name` propres au CRI (`followUpComments-${cri.id}`, entrée du 30/11) deviennent redondants.
+
 ## [2026-11-30] Résultat d'un CRI non saisissable depuis le 27/04 : tout service « Non résolu », statistiques fausses
 - **Symptôme** : Vue Globale à 0 résolue, « services non résolus depuis plus de 14 jours » presque tous ; case « Terminée » grisée, projet toujours « En cours ». PDF : « Terminée » déduite (ni À suivre, ni devis, ni facturable), donc fausse sur un CRI terminé avec devis ou facturable. Taux Excel divisé par projets et brouillons.
 - **Cause** : commit `78cf408` (27/04/2026) a retiré les onglets Résultat / Suivi sans reporter le champ ; `CriServiceModel.empty` posait `nonResolu`.
@@ -28,7 +40,7 @@
 - **Pièges rencontrés** :
   - Script rejoué : « aSuivre » sans la case relu Terminée → le script et l'API alignent la case sur le statut (les CRI concernés s'ajoutent aux récurrences).
   - « Reste à faire » long : chassait les signatures de la page unique du PDF → 300 caractères à la saisie, 3 lignes dans le PDF.
-  - Nouveau CRI ouvert après un autre : l'état précédent est encore là à la première image → `key` et `name` propres au CRI pour les nouveaux champs. **Reste ouvert** pour les champs existants (ex. « Nom du client » du CRI précédent affiché, modèle vide).
+  - Nouveau CRI ouvert après un autre : l'état précédent est encore là à la première image → `key` et `name` propres au CRI pour les nouveaux champs. Cause racine corrigée le 02/12/2026 (entrée ci-dessus).
 - **Limites** : un motif est perdu (pas l'état) si un ancien APK réenregistre le CRI ; l'étape 2 ne modifie pas le JSON `Data` (une décision de relecture ne tient qu'après réenregistrement dans l'app).
 - **Prévention** : retirer une étape de formulaire = vérifier que chaque champ lu par les stats reste saisissable (`cri_etat_form_test.dart`). Un statut nouveau passe par `CriStatuses` (API) et les enums Drift (app), jamais une chaîne en dur. Un script de données se teste rejoué deux fois.
 
