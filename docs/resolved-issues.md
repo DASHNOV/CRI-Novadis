@@ -18,6 +18,12 @@
 
 <!-- Ajouter les incidents résolus ci-dessous, du plus récent au plus ancien. -->
 
+## [2026-12-02] `MigrationSnapshotTests` rouge au hasard (~1 fois sur 5), y compris sur main intact
+- **Symptôme** : `CompiledModel_MatchesMigrationSnapshot` échoue (`HasPendingModelChanges()` vrai) sur une partie des `dotnet test -c Release`, sans modification du modèle. 4 échecs sur 15 exécutions observés sur main, machine chargée ; 0 sur 45 machine au repos : course dépendante de l'ordonnancement.
+- **Cause** : Npgsql lit `Npgsql.EnableLegacyTimestampBehavior` **une seule fois, dans un champ statique**, au premier usage dans le processus. Le test posait le commutateur lui-même, mais xUnit exécute les classes en parallèle : quand `StatsSqlTranslationTests` (vrai fournisseur Npgsql) chargeait Npgsql d'abord, la valeur `false` était figée → colonnes `timestamp with time zone` au lieu de `timestamp` → écart avec le snapshot (généré avec le commutateur actif, comme `Program.cs`). Prouvé par un test forçant l'ordre (requête Npgsql, puis commutateur, puis comparaison) : échec systématique, même avec un fournisseur de services EF neuf (`EnableServiceProviderCaching(false)`) → c'est bien l'état statique Npgsql, pas le cache EF.
+- **Correctif** : `NovadisApi.Tests/TestAssemblyInitializer.cs` — `[ModuleInitializer]` qui pose le commutateur avant tout test. `MigrationSnapshotTests` ne le pose plus : il **vérifie** qu'il est actif (échoue si l'initialiseur disparaît). Effet de bord voulu : `StatsSqlTranslationTests` traduit désormais le SQL avec le même comportement de dates que la production.
+- **Prévention** : un `AppContext.SetSwitch` lu par une bibliothèque (Npgsql, etc.) ne se pose jamais dans un test : uniquement dans l'initialiseur de module du projet de tests, miroir de `Program.cs`. Tout nouveau commutateur ajouté dans `Program.cs` doit y être reporté.
+
 ## [2026-11-30] Résultat d'un CRI non saisissable depuis le 27/04 : tout service « Non résolu », statistiques fausses
 - **Symptôme** : Vue Globale à 0 résolue, « services non résolus depuis plus de 14 jours » presque tous ; case « Terminée » grisée, projet toujours « En cours ». PDF : « Terminée » déduite (ni À suivre, ni devis, ni facturable), donc fausse sur un CRI terminé avec devis ou facturable. Taux Excel divisé par projets et brouillons.
 - **Cause** : commit `78cf408` (27/04/2026) a retiré les onglets Résultat / Suivi sans reporter le champ ; `CriServiceModel.empty` posait `nonResolu`.

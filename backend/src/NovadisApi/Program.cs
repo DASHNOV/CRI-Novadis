@@ -21,6 +21,7 @@ using System.Threading.RateLimiting;
 using NovadisApi.Authorization;
 
 // Traite les DateTime sans Kind comme UTC — compatibilité SQL Server → PostgreSQL
+// Reporté dans NovadisApi.Tests/TestAssemblyInitializer.cs : tout commutateur ajouté ici doit l'être aussi.
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
