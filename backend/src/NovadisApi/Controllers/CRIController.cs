@@ -514,8 +514,21 @@ namespace NovadisApi.Controllers
             target.Status = src.Status;
             target.Data = src.Data;
             target.TechnicianSignature = src.TechnicianSignature;
-            target.ClientSignature = src.ClientSignature;
+            target.ClientSignature = MergeClientSignature(src.ClientSignature, target.ClientSignature);
         }
+
+        /// <summary>
+        /// La validation manuelle (<c>PATCH /signature</c>) n'existe que dans la
+        /// colonne : le JSON <c>data</c> de l'app ne la porte pas. Un
+        /// réenregistrement complet sans signature (formulaire rouvert, CRI resté
+        /// « pending » rejoué par la synchro) l'effaçait et le CRI repassait
+        /// « En attente ». Seul le PATCH peut la retirer ; une vraie signature
+        /// envoyée la remplace.
+        /// </summary>
+        private static string? MergeClientSignature(string? sent, string? current) =>
+            string.IsNullOrWhiteSpace(sent) && current == UpdateSignatureDto.ManualValidationMarker
+                ? current
+                : sent;
 
         private async Task ResolveRelations(CRIForm cri)
         {

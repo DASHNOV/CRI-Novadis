@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using NovadisApi.Models;
 
 namespace NovadisApi.Tests.Integration;
@@ -250,5 +251,79 @@ public class CRIControllerTests : IClassFixture<NovadisWebApplicationFactory>
       response.StatusCode.Should().Be(HttpStatusCode.Created);
       var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
       json.GetProperty("data").GetProperty("dureeMinutes").GetInt32().Should().Be(expectedMinutes);
+  }
+
+  // ─── Validation manuelle : un réenregistrement ne l'efface pas ────────────
+
+  private static object CriBody(Guid id, string? clientSignature) => new
+  {
+      id,
+      interventionType = "Service",
+      category = "Depannage",
+      interventionDate = "2026-12-01T09:00:00.000",
+      clientName = "Client Signature",
+      status = "Submitted",
+      clientSignature,
+      // JSON de l'app : la validation manuelle n'y figure jamais.
+      data = JsonSerializer.Serialize(new { interventionDate = "2026-12-01T09:00:00.000" }),
+  };
+
+  private async Task<string?> SavedClientSignature(Guid id)
+  {
+      using var scope = _factory.Services.CreateScope();
+      var db = scope.ServiceProvider.GetRequiredService<NovadisApi.Data.NovadisDbContext>();
+      return (await db.CRIForms.FindAsync(id))!.ClientSignature;
+  }
+
+  private async Task<Guid> CreateManuallyValidatedCri(HttpClient client)
+  {
+      var id = Guid.NewGuid();
+      (await client.PostAsJsonAsync("/api/cri", CriBody(id, null)))
+          .StatusCode.Should().Be(HttpStatusCode.Created);
+      (await client.PatchAsJsonAsync($"/api/cri/{id}/signature", new { clientSignature = "MANUAL_VALIDATION" }))
+          .StatusCode.Should().Be(HttpStatusCode.OK);
+      return id;
+  }
+
+  [Fact]
+  public async Task ManualValidation_SurvivesResubmitWithoutSignature()
+  {
+      // Rejeu de la synchro (CRI resté « pending » sur l'appareil) : POST du même id.
+      var client = CreateAuthenticatedClient();
+      var id = await CreateManuallyValidatedCri(client);
+
+      (await client.PostAsJsonAsync("/api/cri", CriBody(id, null)))
+          .StatusCode.Should().Be(HttpStatusCode.OK);
+
+      (await SavedClientSignature(id)).Should().Be("MANUAL_VALIDATION");
+  }
+
+  [Fact]
+  public async Task ManualValidation_SurvivesFormUpdateWithoutSignature()
+  {
+      // Formulaire rouvert puis enregistré : PUT, signature vide.
+      var client = CreateAuthenticatedClient();
+      var id = await CreateManuallyValidatedCri(client);
+
+      (await client.PutAsJsonAsync($"/api/cri/{id}", CriBody(id, "")))
+          .StatusCode.Should().Be(HttpStatusCode.OK);
+
+      (await SavedClientSignature(id)).Should().Be("MANUAL_VALIDATION");
+  }
+
+  [Fact]
+  public async Task ManualValidation_ReplacedByRealSignature_AndRemovableByPatch()
+  {
+      var client = CreateAuthenticatedClient();
+      var id = await CreateManuallyValidatedCri(client);
+
+      (await client.PutAsJsonAsync($"/api/cri/{id}", CriBody(id, "data:image/png;base64,AAAA")))
+          .StatusCode.Should().Be(HttpStatusCode.OK);
+      (await SavedClientSignature(id)).Should().Be("data:image/png;base64,AAAA");
+
+      // « Repasser en attente » reste possible par le PATCH.
+      (await client.PatchAsJsonAsync($"/api/cri/{id}/signature", new { clientSignature = (string?)null }))
+          .StatusCode.Should().Be(HttpStatusCode.OK);
+      (await SavedClientSignature(id)).Should().BeNull();
   }
 }
